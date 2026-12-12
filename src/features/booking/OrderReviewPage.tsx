@@ -16,11 +16,15 @@ export function OrderReviewPage() {
   const { data } = useCatalog();
   const {
     lines,
+    customerName,
+    deliveryDate,
+    paymentMethod,
     remarks,
     deliveryAddress,
     contactPhone,
     deliveryNotes,
     editingOrderId,
+    editingOrderVersion,
     resetMemory,
   } = useCartStore();
   const [submitting, setSubmitting] = useState(false);
@@ -55,15 +59,23 @@ export function OrderReviewPage() {
     setError(null);
     setSubmitting(true);
     try {
+      const deliveryDateIso = deliveryDate.trim()
+        ? new Date(`${deliveryDate.trim()}T12:00:00.000Z`).toISOString()
+        : null;
+
       if (editingOrderId) {
         const res = await apiFetch<{ order: OrderDTO }>(`/orders/${editingOrderId}`, {
           method: 'PATCH',
           body: JSON.stringify({
+            customerName: customerName.trim() || null,
+            deliveryDate: deliveryDateIso,
+            paymentMethod,
             remarks: remarks.trim() || null,
             deliveryAddress: deliveryAddress.trim() || null,
             contactPhone: contactPhone.trim() || null,
             deliveryNotes: deliveryNotes.trim() || null,
             lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate })),
+            ...(editingOrderVersion ? { expectedVersion: editingOrderVersion } : {}),
           }),
         });
         await db.orders.put(res.order);
@@ -78,6 +90,9 @@ export function OrderReviewPage() {
         user,
         lines,
         catalogMap: itemMap,
+        customerName,
+        deliveryDate,
+        paymentMethod,
         remarks,
         deliveryAddress,
         contactPhone,
@@ -170,9 +185,18 @@ export function OrderReviewPage() {
             </div>
           )}
 
-          {(deliveryAddress.trim() || contactPhone.trim() || deliveryNotes.trim()) && (
+          {(customerName.trim() ||
+            deliveryDate.trim() ||
+            deliveryAddress.trim() ||
+            contactPhone.trim() ||
+            deliveryNotes.trim()) && (
             <div className="mt-3 space-y-1 rounded-2xl bg-[var(--gf-canvas)] p-3 text-xs">
-              <p className="font-bold text-[var(--gf-ink)]">Delivery details</p>
+              <p className="font-bold text-[var(--gf-ink)]">Customer &amp; Delivery</p>
+              {customerName.trim() && <p className="text-[var(--gf-ink-muted)]">Customer: {customerName}</p>}
+              {deliveryDate.trim() && <p className="text-[var(--gf-ink-muted)]">Delivery date: {deliveryDate}</p>}
+              <p className="text-[var(--gf-ink-muted)]">
+                Payment: {paymentMethod === 'prepaid' ? 'Prepaid / Account' : 'Cash on Delivery'}
+              </p>
               {deliveryAddress.trim() && (
                 <p className="text-[var(--gf-ink-muted)]">Address: {deliveryAddress}</p>
               )}

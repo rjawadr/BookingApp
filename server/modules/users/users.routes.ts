@@ -16,6 +16,7 @@ usersRouter.get('/', async (_req, res) => {
       id: true,
       username: true,
       name: true,
+      email: true,
       role: true,
       active: true,
       createdAt: true,
@@ -33,6 +34,7 @@ usersRouter.get('/', async (_req, res) => {
       id: u.id,
       username: u.username,
       name: u.name,
+      email: u.email,
       role: u.role,
       active: u.active,
       createdAt: u.createdAt.toISOString(),
@@ -56,10 +58,11 @@ usersRouter.post('/', async (req, res) => {
         username: parsed.data.username,
         passwordHash,
         name: parsed.data.name,
+        email: parsed.data.email ?? null,
         role: parsed.data.role,
         active: parsed.data.active,
       },
-      select: { id: true, username: true, name: true, role: true, active: true, createdAt: true },
+      select: { id: true, username: true, name: true, email: true, role: true, active: true, createdAt: true },
     });
 
     await writeAuditLog({
@@ -103,6 +106,7 @@ usersRouter.patch('/:id', async (req, res) => {
 
   const data: Record<string, unknown> = {};
   if (parsed.data.name !== undefined) data.name = parsed.data.name;
+  if (parsed.data.email !== undefined) data.email = parsed.data.email;
   if (parsed.data.role !== undefined) data.role = parsed.data.role;
   if (parsed.data.active !== undefined) data.active = parsed.data.active;
   if (parsed.data.password !== undefined) data.passwordHash = await hashPassword(parsed.data.password);
@@ -110,7 +114,7 @@ usersRouter.patch('/:id', async (req, res) => {
   const updated = await prisma.user.update({
     where: { id },
     data,
-    select: { id: true, username: true, name: true, role: true, active: true, createdAt: true },
+    select: { id: true, username: true, name: true, email: true, role: true, active: true, createdAt: true },
   });
 
   if (parsed.data.active === false) {

@@ -21,7 +21,7 @@ export function AdminUsersPage() {
   const queryClient = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
   const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({ username: '', name: '', password: '', role: 'booker' as Role });
+  const [form, setForm] = useState({ username: '', name: '', email: '', password: '', role: 'booker' as Role });
 
   const { data } = useQuery({
     queryKey: ['admin-users'],
@@ -32,12 +32,15 @@ export function AdminUsersPage() {
     mutationFn: () =>
       apiFetch('/users', {
         method: 'POST',
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          email: form.email.trim() || null,
+        }),
       }),
     onSuccess: () => {
       pushToast('Account created', 'success');
       setShowAdd(false);
-      setForm({ username: '', name: '', password: '', role: 'booker' });
+      setForm({ username: '', name: '', email: '', password: '', role: 'booker' });
       void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
     },
     onError: (err) => pushToast(err instanceof ApiError ? err.message : 'Could not create the account', 'error'),
@@ -109,6 +112,16 @@ export function AdminUsersPage() {
               />
             </div>
             <div>
+              <label className="text-xs font-bold">Email (optional, for notification fallback)</label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="user@company.com"
+                className="mt-1 min-h-10 w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3 text-sm"
+              />
+            </div>
+            <div>
               <label className="text-xs font-bold">Password (at least 6 characters)</label>
               <input
                 required
@@ -131,7 +144,7 @@ export function AdminUsersPage() {
                 <option value="admin">Admin</option>
               </select>
             </div>
-            <div className="sm:col-span-2">
+            <div className="flex items-end sm:col-span-2">
               <button
                 type="submit"
                 disabled={createMutation.isPending}
@@ -162,8 +175,8 @@ export function AdminUsersPage() {
                   )}
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--gf-ink-muted)]">
-                  <span className="font-mono-code">@{u.username}</span> · {u.orderCount} orders · {u.activeDeviceCount}{' '}
-                  phone(s) signed in
+                  <span className="font-mono-code">@{u.username}</span>
+                  {u.email ? ` · ${u.email}` : ''} · {u.orderCount} orders · {u.activeDeviceCount} phone(s) signed in
                 </p>
               </div>
 

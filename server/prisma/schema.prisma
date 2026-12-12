@@ -13,6 +13,7 @@ model User {
   username      String         @unique
   passwordHash  String         @map("password_hash")
   name          String
+  email         String?
   role          String         @default("booker") // "admin" | "dispatcher" | "booker"
   active        Boolean        @default(true)
   createdAt     DateTime       @default(now()) @map("created_at")
@@ -22,6 +23,7 @@ model User {
   statusEvents      StatusEvent[]
   refreshTokens     RefreshToken[]
   pushSubscriptions PushSubscription[]
+  notifications     Notification[]
   auditLogs         AuditLog[]
 
   @@map("users")
@@ -51,11 +53,18 @@ model Order {
   status          String        @default("submitted") // submitted | confirmed | dispatched | delivered | failed_delivery | cancelled
   subtotal        Float
   grandTotal      Float         @map("grand_total")
+  customerName    String?       @map("customer_name")
+  deliveryDate    DateTime?     @map("delivery_date")
+  paymentMethod   String        @default("cash_on_delivery") @map("payment_method") // cash_on_delivery | prepaid
   remarks         String?
   deliveryAddress String?       @map("delivery_address")
   contactPhone    String?       @map("contact_phone")
   deliveryNotes   String?       @map("delivery_notes")
   codAmount       Float?        @map("cod_amount")
+  cancelReason    String?       @map("cancel_reason")
+  failedReason    String?       @map("failed_reason")
+  deliveryPhoto   String?       @map("delivery_photo")
+  version         Int           @default(1)
   clientCreatedAt DateTime      @map("client_created_at")
   syncedAt        DateTime      @default(now()) @map("synced_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
@@ -89,17 +98,34 @@ model OrderLine {
 }
 
 model StatusEvent {
-  id      String   @id @default(uuid())
-  orderId String   @map("order_id")
-  status  String
-  actorId String   @map("actor_id")
-  note    String?
-  at      DateTime @default(now())
-  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  actor   User     @relation(fields: [actorId], references: [id])
+  id         String   @id @default(uuid())
+  orderId    String   @map("order_id")
+  fromStatus String?  @map("from_status")
+  status     String
+  actorId    String   @map("actor_id")
+  note       String?
+  photoData  String?  @map("photo_data")
+  at         DateTime @default(now())
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor      User     @relation(fields: [actorId], references: [id])
 
   @@index([orderId, at])
   @@map("status_events")
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  title     String
+  body      String
+  url       String?
+  orderId   String?   @map("order_id")
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
 }
 
 model RefreshToken {

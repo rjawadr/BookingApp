@@ -17,6 +17,7 @@ import { db } from '../lib/db.ts';
 import { usePwaStore } from '../lib/pwa.ts';
 import { useAuthStore } from '../features/auth/auth.store.ts';
 import { useCartStore } from '../features/booking/cart.store.ts';
+import { NotificationBellButton } from '../features/notifications/NotificationsSheet.tsx';
 import { SyncBadge } from './SyncBadge.tsx';
 
 export function AppShell({
@@ -99,6 +100,7 @@ export function AppShell({
               </Link>
             )}
             <SyncBadge onSynced={onSynced} />
+            <NotificationBellButton />
             <Link
               to="/about"
               aria-label="Phone and alert settings"

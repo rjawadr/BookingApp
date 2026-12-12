@@ -22,6 +22,13 @@ export function OrderTimeline({
               {event.actorName ? ` · ${event.actorName}` : ''}
             </p>
             {event.note && <p className="mt-0.5 text-xs text-[var(--gf-ink)]">{event.note}</p>}
+            {event.photoData && (
+              <img
+                src={event.photoData}
+                alt="Delivery confirmation"
+                className="mt-2 max-h-40 rounded-xl border border-[var(--gf-border)] object-cover"
+              />
+            )}
           </li>
         ))}
       </ol>

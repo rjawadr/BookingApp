@@ -33,10 +33,12 @@ function text(value: unknown): string | null {
 /** Human-readable label for an audit action code. */
 export function humanizeAuditAction(action: string): string {
   const labels: Record<string, string> = {
+    ORDER_CREATED: 'Order created',
     ORDER_STATUS_CHANGED: 'Order status changed',
     ORDER_UPDATED: 'Order updated',
     ORDER_DISPATCHER_ASSIGNED: 'Dispatcher assigned',
     DEVICES_REVOKED: 'Phones signed out',
+    USER_LOGIN: 'Signed in',
     USER_CREATED: 'Account created',
     USER_UPDATED: 'Account updated',
     ITEM_CREATED: 'Item added',
@@ -88,6 +90,12 @@ export function summarizeAudit(action: string, diff: unknown): string {
   if (!data) return '';
 
   switch (action) {
+    case 'ORDER_CREATED': {
+      const orderNo = text(data.orderNo);
+      const total = text(data.grandTotal);
+      const customer = text(data.customerName);
+      return [orderNo, customer, total ? `Rs. ${total}` : ''].filter(Boolean).join(' · ');
+    }
     case 'ORDER_STATUS_CHANGED': {
       const from = text(data.from);
       const to = text(data.to);
@@ -103,12 +111,27 @@ export function summarizeAudit(action: string, diff: unknown): string {
       const before = asDict(data.before);
       const after = asDict(data.after);
       if (!before || !after) return '';
-      return objectChanges(before, after, ['remarks', 'deliveryAddress', 'contactPhone', 'deliveryNotes', 'codAmount'])
+      return objectChanges(before, after, [
+        'customerName',
+        'deliveryDate',
+        'paymentMethod',
+        'remarks',
+        'deliveryAddress',
+        'contactPhone',
+        'deliveryNotes',
+        'codAmount',
+        'grandTotal',
+      ])
         .map(changeSummary)
         .join(' · ');
     }
     case 'DEVICES_REVOKED':
       return `${text(data.revokedCount) ?? '0'} phone(s) signed out`;
+    case 'USER_LOGIN': {
+      const username = text(data.username);
+      const role = text(data.role);
+      return [username, role ? `(${titleCase(role)})` : ''].filter(Boolean).join(' ');
+    }
     case 'USER_CREATED': {
       const username = text(data.username);
       const role = text(data.role);
@@ -163,6 +186,9 @@ const FIELD_LABELS: Record<string, string> = {
   rateLimitDelta: 'Rate limit',
   orderPrefix: 'Order prefix',
   cutoffTime: 'Cutoff',
+  customerName: 'Customer',
+  deliveryDate: 'Delivery date',
+  paymentMethod: 'Payment method',
   remarks: 'Remarks',
   deliveryAddress: 'Delivery address',
   contactPhone: 'Phone',
@@ -173,12 +199,23 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const ACTION_FIELDS: Record<string, string[]> = {
+  USER_LOGIN: ['username', 'role'],
   USER_CREATED: ['name', 'username', 'role', 'active'],
   USER_UPDATED: ['name', 'role', 'active'],
   ITEM_CREATED: ['name', 'sku', 'barcode', 'packLabel', 'listPrice', 'active'],
   ITEM_UPDATED: ['name', 'sku', 'barcode', 'packLabel', 'listPrice', 'active'],
   SETTINGS_UPDATED: ['rateLimitDelta', 'orderPrefix', 'cutoffTime'],
-  ORDER_UPDATED: ['remarks', 'deliveryAddress', 'contactPhone', 'deliveryNotes', 'codAmount', 'grandTotal'],
+  ORDER_UPDATED: [
+    'customerName',
+    'deliveryDate',
+    'paymentMethod',
+    'remarks',
+    'deliveryAddress',
+    'contactPhone',
+    'deliveryNotes',
+    'codAmount',
+    'grandTotal',
+  ],
 };
 
 function fieldLabel(key: string): string {

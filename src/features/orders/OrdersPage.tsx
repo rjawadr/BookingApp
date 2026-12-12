@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ChevronRight, Edit3, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { ChevronRight, Edit3, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatPKR } from '../../../shared/contracts.ts';
+import { localDayStartIso } from '../../lib/dates.ts';
 import { hapticSuccess, hapticTap } from '../../lib/haptics.ts';
 import { removeFailedOutboxOrder, retryOutboxItem } from '../../lib/queue.ts';
 import { AppShell } from '../../ui/AppShell.tsx';
@@ -20,19 +21,52 @@ type FilterTab =
   | 'failed_delivery'
   | 'cancelled';
 
+type DateRange = 'all' | 'today' | '7d' | '30d';
+
 export function OrdersPage() {
   const user = useAuthStore((s) => s.user)!;
   const { refetch, isFetching } = useOrdersSync(true);
   const orders = useLocalOrders(user.role === 'booker' ? user.id : undefined);
   const [filter, setFilter] = useState<FilterTab>('all');
+  const [search, setSearch] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange>('all');
   const pushToast = useToastStore((s) => s.push);
   const navigate = useNavigate();
 
   const filtered = useMemo(() => {
-    if (filter === 'all') return orders;
-    if (filter === 'queued') return orders.filter((o) => o.status === 'queued' || o.outbox);
-    return orders.filter((o) => o.status === filter);
-  }, [orders, filter]);
+    const q = search.trim().toLowerCase();
+    const minTs =
+      dateRange === 'all'
+        ? null
+        : Date.parse(localDayStartIso(dateRange === 'today' ? 0 : dateRange === '7d' ? -6 : -29));
+
+    return orders.filter((order) => {
+      if (filter === 'queued') {
+        if (order.status !== 'queued' && !order.outbox) return false;
+      } else if (filter !== 'all' && order.status !== filter) {
+        return false;
+      }
+
+      if (minTs !== null && Date.parse(order.clientCreatedAt) < minTs) {
+        return false;
+      }
+
+      if (q) {
+        const hay = [
+          order.orderNo ?? '',
+          order.customerName ?? '',
+          order.remarks ?? '',
+          order.deliveryAddress ?? '',
+          ...order.lines.map((l) => l.itemName),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      return true;
+    });
+  }, [orders, filter, search, dateRange]);
 
   const handleEditFailed = async (order: OrderWithOutbox) => {
     hapticTap();
@@ -86,46 +120,96 @@ export function OrdersPage() {
     { id: 'cancelled', label: 'Cancelled' },
   ];
 
+  const dateRanges: Array<{ id: DateRange; label: string }> = [
+    { id: 'all', label: 'All dates' },
+    { id: 'today', label: 'Today' },
+    { id: '7d', label: '7 days' },
+    { id: '30d', label: '30 days' },
+  ];
+
   return (
     <AppShell title="My Orders" onSynced={() => void refetch()}>
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {tabs.map((t) => (
+        <div className="card-surface space-y-2.5 rounded-2xl p-3">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--gf-ink-muted)]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search customer, order #, remarks, or item…"
+                aria-label="Search my orders"
+                className="min-h-10 w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] ps-9 pe-8 text-xs font-semibold"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute end-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--gf-ink-muted)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              aria-label="Refresh orders"
+              onClick={() => {
+                hapticTap();
+                void refetch();
+              }}
+              className="tap-press flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--gf-border)] bg-white text-[var(--gf-ink)]"
+            >
+              <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {dateRanges.map((d) => (
               <button
-                key={t.id}
+                key={d.id}
                 type="button"
                 onClick={() => {
                   hapticTap();
-                  setFilter(t.id);
+                  setDateRange(d.id);
                 }}
-                className={`tap-press min-h-10 shrink-0 rounded-full px-3.5 text-xs font-extrabold ${
-                  filter === t.id
-                    ? 'bg-[var(--gf-brand)] text-white shadow-xs'
+                className={`tap-press min-h-8 rounded-full px-3 text-[11px] font-bold ${
+                  dateRange === d.id
+                    ? 'bg-[var(--gf-brand-soft)] text-[var(--gf-brand-dark)]'
                     : 'border border-[var(--gf-border)] bg-white text-[var(--gf-ink-muted)]'
                 }`}
               >
-                {t.label}
+                {d.label}
               </button>
             ))}
           </div>
+        </div>
 
-          <button
-            type="button"
-            aria-label="Refresh orders"
-            onClick={() => {
-              hapticTap();
-              void refetch();
-            }}
-            className="tap-press flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--gf-border)] bg-white text-[var(--gf-ink)]"
-          >
-            <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
-          </button>
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                hapticTap();
+                setFilter(t.id);
+              }}
+              className={`tap-press min-h-10 shrink-0 rounded-full px-3.5 text-xs font-extrabold ${
+                filter === t.id
+                  ? 'bg-[var(--gf-brand)] text-white shadow-xs'
+                  : 'border border-[var(--gf-border)] bg-white text-[var(--gf-ink-muted)]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
         {filtered.length === 0 ? (
           <div className="card-surface animate-spring-in rounded-[28px] p-8 text-center">
-            <p className="type-heading text-sm font-extrabold text-[var(--gf-ink)]">No orders in this view</p>
+            <p className="type-heading text-sm font-extrabold text-[var(--gf-ink)]">No orders match this view</p>
             <Link
               to="/book/items"
               onClick={hapticTap}
@@ -152,8 +236,12 @@ export function OrdersPage() {
                         </span>
                         <StatusPill status={order.status} failed={isFailed} />
                       </div>
-                      <p className="mt-1 text-xs text-[var(--gf-ink-muted)]">
+                      {order.customerName && (
+                        <p className="mt-1 truncate text-xs font-bold text-[var(--gf-ink)]">{order.customerName}</p>
+                      )}
+                      <p className="mt-0.5 text-xs text-[var(--gf-ink-muted)]">
                         {new Date(order.clientCreatedAt).toLocaleString()} · {order.lines.length} item(s)
+                        {order.deliveryDate ? ` · Due ${order.deliveryDate.slice(0, 10)}` : ''}
                       </p>
                       {order.remarks && (
                         <p className="mt-1 truncate text-xs font-medium text-[var(--gf-ink)]">{order.remarks}</p>
@@ -162,7 +250,7 @@ export function OrdersPage() {
 
                     <div className="text-end">
                       <p className="text-sm font-extrabold text-[var(--gf-brand-dark)] tabular-nums">
-                        {formatPKR(order.grandTotal)}
+                        {formatPKR(order.grandTotal ?? 0)}
                       </p>
                       <Link
                         to={`/orders/${order.id}`}

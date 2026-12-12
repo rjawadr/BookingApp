@@ -1,5 +1,5 @@
 import type { OrderDTO } from '../../shared/contracts.ts';
-import { db, readSessionFromIdb, writeSessionToIdb } from './db.ts';
+import { db, readSessionFromIdb, writeSessionToIdb, type OutboxItem } from './db.ts';
 
 let flushingPromise: Promise<FlushResult> | null = null;
 
@@ -62,6 +62,36 @@ function notifySyncChannel(result: FlushResult) {
   }
 }
 
+function sendOutboxItem(item: OutboxItem, token: string): Promise<Response> {
+  if (item.type === 'UPDATE_STATUS') {
+    return fetch(`/api/orders/${item.payload.orderId}/status`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        status: item.payload.status,
+        note: item.payload.note,
+        deliveryPhoto: item.payload.deliveryPhoto,
+        expectedVersion: item.payload.expectedVersion,
+      }),
+    });
+  }
+
+  return fetch('/api/orders', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Idempotency-Key': item.id,
+    },
+    body: JSON.stringify(item.payload),
+  });
+}
+
 export async function flushOutbox(
   getToken: (forceRefresh?: boolean) => Promise<string | null> = readTokenFromIdb,
 ): Promise<FlushResult> {
@@ -82,16 +112,7 @@ export async function flushOutbox(
 
       await db.outbox.update(item.id, { status: 'sending' });
       try {
-        let res = await fetch('/api/orders', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-            'Idempotency-Key': item.id,
-          },
-          body: JSON.stringify(item.payload),
-        });
+        let res = await sendOutboxItem(item, token);
 
         if (res.status === 401) {
           const fresh = await getToken(true);
@@ -101,20 +122,12 @@ export async function flushOutbox(
             break;
           }
           token = fresh;
-          res = await fetch('/api/orders', {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-              'Idempotency-Key': item.id,
-            },
-            body: JSON.stringify(item.payload),
-          });
+          res = await sendOutboxItem(item, token);
         }
 
         if (res.ok) {
-          const order = (await res.json()) as OrderDTO;
+          const body = (await res.json()) as OrderDTO | { order: OrderDTO };
+          const order = 'order' in body ? body.order : body;
           await db.transaction('rw', db.outbox, db.orders, async () => {
             await db.orders.put(order);
             await db.outbox.delete(item.id);

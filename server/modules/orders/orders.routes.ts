@@ -1,16 +1,19 @@
 import { Prisma } from '@prisma/client';
 import { Router } from 'express';
+import { auditChanges, summarizeAudit } from '../../../shared/audit.ts';
 import {
   ALLOWED_STATUS_TRANSITIONS,
   assignDispatcherSchema,
   canChangeOrderStatus,
   createOrderSchema,
   formatPKR,
+  hasPermission,
   isRateWithinLimit,
   roundMoney,
   updateOrderSchema,
   updateOrderStatusSchema,
   type OrderDTO,
+  type PaymentMethod,
   type ServerOrderStatus,
 } from '../../../shared/contracts.ts';
 import { writeAuditLog } from '../../lib/audit.ts';
@@ -31,45 +34,58 @@ const orderInclude = {
   },
 };
 
-function toOrderDTO(
-  order: {
-    id: string;
-    orderNo: string | null;
-    bookerId: string;
-    booker?: { name: string } | null;
-    dispatcherId?: string | null;
-    dispatcher?: { name: string } | null;
-    status: string;
-    subtotal: number;
-    grandTotal: number;
-    remarks: string | null;
-    deliveryAddress?: string | null;
-    contactPhone?: string | null;
-    deliveryNotes?: string | null;
-    codAmount?: number | null;
-    clientCreatedAt: Date;
-    syncedAt: Date;
-    lines: Array<{
-      id: string;
-      itemId: string;
-      itemName: string;
-      packLabel: string;
-      qty: number;
-      listPrice: number;
-      rate: number;
-      lineTotal: number;
-    }>;
-    statusEvents?: Array<{
-      id: string;
-      status: string;
-      actorId: string;
-      actor?: { name: string } | null;
-      note: string | null;
-      at: Date;
-    }>;
+// Explicit dispatcher select: database query never loads price columns (subtotal, grandTotal, listPrice, rate, lineTotal)
+const dispatcherOrderSelect = {
+  id: true,
+  orderNo: true,
+  bookerId: true,
+  booker: { select: { id: true, name: true, username: true } },
+  dispatcherId: true,
+  dispatcher: { select: { id: true, name: true, username: true } },
+  status: true,
+  customerName: true,
+  deliveryDate: true,
+  paymentMethod: true,
+  remarks: true,
+  deliveryAddress: true,
+  contactPhone: true,
+  deliveryNotes: true,
+  codAmount: true,
+  cancelReason: true,
+  failedReason: true,
+  deliveryPhoto: true,
+  version: true,
+  updatedAt: true,
+  clientCreatedAt: true,
+  syncedAt: true,
+  lines: {
+    select: {
+      id: true,
+      itemId: true,
+      itemName: true,
+      packLabel: true,
+      qty: true,
+    },
   },
-  hidePrices = false,
-): OrderDTO {
+  statusEvents: {
+    orderBy: { at: 'asc' as const },
+    select: {
+      id: true,
+      fromStatus: true,
+      status: true,
+      actorId: true,
+      note: true,
+      photoData: true,
+      at: true,
+      actor: { select: { name: true } },
+    },
+  },
+} satisfies Prisma.OrderSelect;
+
+type FullOrderRecord = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
+type DispatcherOrderRecord = Prisma.OrderGetPayload<{ select: typeof dispatcherOrderSelect }>;
+
+function toFullOrderDTO(order: FullOrderRecord): OrderDTO {
   return {
     id: order.id,
     orderNo: order.orderNo,
@@ -78,13 +94,21 @@ function toOrderDTO(
     dispatcherId: order.dispatcherId ?? null,
     dispatcherName: order.dispatcher?.name ?? null,
     status: order.status as ServerOrderStatus,
-    subtotal: hidePrices ? 0 : order.subtotal,
-    grandTotal: hidePrices ? 0 : order.grandTotal,
+    subtotal: order.subtotal,
+    grandTotal: order.grandTotal,
+    customerName: order.customerName ?? null,
+    deliveryDate: order.deliveryDate ? order.deliveryDate.toISOString() : null,
+    paymentMethod: (order.paymentMethod as PaymentMethod) || 'cash_on_delivery',
     remarks: order.remarks,
     deliveryAddress: order.deliveryAddress ?? null,
     contactPhone: order.contactPhone ?? null,
     deliveryNotes: order.deliveryNotes ?? null,
     codAmount: order.codAmount ?? null,
+    cancelReason: order.cancelReason ?? null,
+    failedReason: order.failedReason ?? null,
+    deliveryPhoto: order.deliveryPhoto ?? null,
+    version: order.version,
+    updatedAt: order.updatedAt.toISOString(),
     clientCreatedAt: order.clientCreatedAt.toISOString(),
     syncedAt: order.syncedAt.toISOString(),
     lines: order.lines.map((l) => ({
@@ -93,16 +117,64 @@ function toOrderDTO(
       itemName: l.itemName,
       packLabel: l.packLabel,
       qty: l.qty,
-      listPrice: hidePrices ? 0 : l.listPrice,
-      rate: hidePrices ? 0 : l.rate,
-      lineTotal: hidePrices ? 0 : l.lineTotal,
+      listPrice: l.listPrice,
+      rate: l.rate,
+      lineTotal: l.lineTotal,
     })),
-    statusEvents: order.statusEvents?.map((e) => ({
+    statusEvents: order.statusEvents.map((e) => ({
       id: e.id,
+      fromStatus: e.fromStatus ?? null,
       status: e.status,
       actorId: e.actorId,
       actorName: e.actor?.name,
       note: e.note,
+      photoData: e.photoData ?? null,
+      at: e.at.toISOString(),
+    })),
+  };
+}
+
+function toDispatcherOrderDTO(order: DispatcherOrderRecord): OrderDTO {
+  const paymentMethod = (order.paymentMethod as PaymentMethod) || 'cash_on_delivery';
+  return {
+    id: order.id,
+    orderNo: order.orderNo,
+    bookerId: order.bookerId,
+    bookerName: order.booker?.name,
+    dispatcherId: order.dispatcherId ?? null,
+    dispatcherName: order.dispatcher?.name ?? null,
+    status: order.status as ServerOrderStatus,
+    customerName: order.customerName ?? null,
+    deliveryDate: order.deliveryDate ? order.deliveryDate.toISOString() : null,
+    paymentMethod,
+    remarks: order.remarks,
+    deliveryAddress: order.deliveryAddress ?? null,
+    contactPhone: order.contactPhone ?? null,
+    deliveryNotes: order.deliveryNotes ?? null,
+    // COD collect amount only when cash_on_delivery; zero/null for prepaid. Never expose item prices/totals.
+    codAmount: paymentMethod === 'cash_on_delivery' ? (order.codAmount ?? null) : null,
+    cancelReason: order.cancelReason ?? null,
+    failedReason: order.failedReason ?? null,
+    deliveryPhoto: order.deliveryPhoto ?? null,
+    version: order.version,
+    updatedAt: order.updatedAt.toISOString(),
+    clientCreatedAt: order.clientCreatedAt.toISOString(),
+    syncedAt: order.syncedAt.toISOString(),
+    lines: order.lines.map((l) => ({
+      id: l.id,
+      itemId: l.itemId,
+      itemName: l.itemName,
+      packLabel: l.packLabel,
+      qty: l.qty,
+    })),
+    statusEvents: order.statusEvents.map((e) => ({
+      id: e.id,
+      fromStatus: e.fromStatus ?? null,
+      status: e.status,
+      actorId: e.actorId,
+      actorName: e.actor?.name,
+      note: e.note,
+      photoData: e.photoData ?? null,
       at: e.at.toISOString(),
     })),
   };
@@ -159,20 +231,44 @@ function formatDateStamp(date: Date): string {
   return `${y}${m}${d}`;
 }
 
+function sortDispatchOrders(orders: DispatcherOrderRecord[]): DispatcherOrderRecord[] {
+  return [...orders].sort((a, b) => {
+    const aDue = a.deliveryDate ? a.deliveryDate.getTime() : null;
+    const bDue = b.deliveryDate ? b.deliveryDate.getTime() : null;
+    if (aDue !== null && bDue !== null && aDue !== bDue) return aDue - bDue;
+    if (aDue !== null && bDue === null) return -1;
+    if (aDue === null && bDue !== null) return 1;
+    return b.clientCreatedAt.getTime() - a.clientCreatedAt.getTime();
+  });
+}
+
 ordersRouter.get('/', requireAuth, async (req, res) => {
+  const role = req.user!.role;
   const baseWhere: Prisma.OrderWhereInput = {};
-  if (req.user!.role === 'booker') {
+
+  if (role === 'booker') {
     baseWhere.bookerId = req.user!.id;
-  } else if (req.user!.role === 'dispatcher') {
+  } else if (role === 'dispatcher') {
     baseWhere.dispatcherId = req.user!.id;
-  } else if (typeof req.query.bookerId === 'string' && req.query.bookerId) {
-    baseWhere.bookerId = req.query.bookerId;
+    baseWhere.status = { in: ['dispatched', 'failed_delivery', 'delivered'] };
+  } else {
+    if (typeof req.query.bookerId === 'string' && req.query.bookerId) {
+      baseWhere.bookerId = req.query.bookerId;
+    }
+    if (typeof req.query.dispatcherId === 'string' && req.query.dispatcherId) {
+      if (req.query.dispatcherId === 'unassigned') {
+        baseWhere.dispatcherId = null;
+      } else {
+        baseWhere.dispatcherId = req.query.dispatcherId;
+      }
+    }
   }
 
   const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
   if (search) {
     baseWhere.OR = [
       { orderNo: { contains: search } },
+      { customerName: { contains: search } },
       { remarks: { contains: search } },
       { booker: { name: { contains: search } } },
       { booker: { username: { contains: search } } },
@@ -190,8 +286,39 @@ ordersRouter.get('/', requireAuth, async (req, res) => {
   }
 
   const where: Prisma.OrderWhereInput = { ...baseWhere };
-  if (typeof req.query.status === 'string' && req.query.status) {
-    where.status = req.query.status;
+  const requestedStatus = typeof req.query.status === 'string' ? req.query.status : '';
+  if (requestedStatus) {
+    if (role === 'dispatcher') {
+      where.status = ['dispatched', 'failed_delivery', 'delivered'].includes(requestedStatus)
+        ? requestedStatus
+        : '__none__';
+    } else {
+      where.status = requestedStatus;
+    }
+  }
+
+  if (role === 'dispatcher') {
+    const [orders, groupedCounts] = await Promise.all([
+      prisma.order.findMany({
+        where,
+        select: dispatcherOrderSelect,
+        orderBy: [{ deliveryDate: 'asc' }, { clientCreatedAt: 'desc' }],
+        take: 300,
+      }),
+      prisma.order.groupBy({
+        by: ['status'],
+        where: baseWhere,
+        _count: { _all: true },
+      }),
+    ]);
+
+    const counts: Record<string, number> = {};
+    for (const row of groupedCounts) {
+      counts[row.status] = row._count._all;
+    }
+
+    res.json({ orders: sortDispatchOrders(orders).map(toDispatcherOrderDTO), counts });
+    return;
   }
 
   const [orders, groupedCounts] = await Promise.all([
@@ -213,37 +340,88 @@ ordersRouter.get('/', requireAuth, async (req, res) => {
     counts[row.status] = row._count._all;
   }
 
-  res.json({ orders: orders.map((order) => toOrderDTO(order, req.user!.role === 'dispatcher')), counts });
+  res.json({ orders: orders.map(toFullOrderDTO), counts });
+});
+
+ordersRouter.get('/:id/audit', requireAuth, requireRole('admin'), async (req, res) => {
+  const id = String(req.params.id);
+  const existing = await prisma.order.findUnique({ where: { id }, select: { id: true } });
+  if (!existing) {
+    res.status(404).json({ error: 'Order not found' });
+    return;
+  }
+
+  const logs = await prisma.auditLog.findMany({
+    where: { entity: 'Order', entityId: id },
+    orderBy: { at: 'desc' },
+    take: 100,
+    include: { actor: { select: { name: true, username: true } } },
+  });
+
+  res.json({
+    logs: logs.map((l) => ({
+      id: l.id,
+      actorName: l.actor.name,
+      actorUsername: l.actor.username,
+      action: l.action,
+      entity: l.entity,
+      entityId: l.entityId,
+      diff: l.diff,
+      summary: summarizeAudit(l.action, l.diff),
+      changes: auditChanges(l.action, l.diff),
+      at: l.at.toISOString(),
+    })),
+  });
 });
 
 ordersRouter.get('/:id', requireAuth, async (req, res) => {
+  const id = String(req.params.id);
+  const role = req.user!.role;
+
+  if (role === 'dispatcher') {
+    const order = await prisma.order.findUnique({
+      where: { id },
+      select: dispatcherOrderSelect,
+    });
+    if (!order) {
+      res.status(404).json({ error: 'Order not found' });
+      return;
+    }
+    if (
+      order.dispatcherId !== req.user!.id ||
+      !['dispatched', 'failed_delivery', 'delivered'].includes(order.status)
+    ) {
+      res.status(403).json({ error: 'This order is not assigned to you' });
+      return;
+    }
+    res.json({ order: toDispatcherOrderDTO(order) });
+    return;
+  }
+
   const order = await prisma.order.findUnique({
-    where: { id: String(req.params.id) },
+    where: { id },
     include: orderInclude,
   });
   if (!order) {
     res.status(404).json({ error: 'Order not found' });
     return;
   }
-  if (req.user!.role === 'booker' && order.bookerId !== req.user!.id) {
+  if (role === 'booker' && order.bookerId !== req.user!.id) {
     res.status(403).json({ error: 'Forbidden' });
     return;
   }
-  if (req.user!.role === 'dispatcher' && order.dispatcherId !== req.user!.id) {
-    res.status(403).json({ error: 'This order is not assigned to you' });
-    return;
-  }
-  res.json({ order: toOrderDTO(order, req.user!.role === 'dispatcher') });
+  res.json({ order: toFullOrderDTO(order) });
 });
 
 ordersRouter.post('/', requireAuth, async (req, res) => {
+  if (!hasPermission(req.user!.role, 'order:create')) {
+    res.status(403).json({ error: 'Dispatchers cannot create orders' });
+    return;
+  }
+
   const parsed = createOrderSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid order payload' });
-    return;
-  }
-  if (req.user!.role === 'dispatcher') {
-    res.status(403).json({ error: 'Dispatchers cannot create orders' });
     return;
   }
 
@@ -262,7 +440,7 @@ ordersRouter.post('/', requireAuth, async (req, res) => {
       res.status(403).json({ error: 'Order id belongs to another booker' });
       return;
     }
-    res.status(200).json(toOrderDTO(existing));
+    res.status(200).json(toFullOrderDTO(existing));
     return;
   }
 
@@ -276,6 +454,8 @@ ordersRouter.post('/', requireAuth, async (req, res) => {
   const computedLines = computed.lines;
   const subtotal = computed.subtotal;
   const grandTotal = subtotal;
+  const paymentMethod = parsed.data.paymentMethod ?? 'cash_on_delivery';
+  const codAmount = paymentMethod === 'cash_on_delivery' ? grandTotal : null;
   const dateStamp = formatDateStamp(new Date());
   const prefix = `${settings.orderPrefix}-${dateStamp}-`;
 
@@ -298,14 +478,19 @@ ordersRouter.post('/', requireAuth, async (req, res) => {
             status: 'submitted',
             subtotal,
             grandTotal,
-            remarks: parsed.data.remarks,
-            deliveryAddress: parsed.data.deliveryAddress,
-            contactPhone: parsed.data.contactPhone,
-            deliveryNotes: parsed.data.deliveryNotes,
+            customerName: parsed.data.customerName ?? null,
+            deliveryDate: parsed.data.deliveryDate ? new Date(parsed.data.deliveryDate) : null,
+            paymentMethod,
+            codAmount,
+            remarks: parsed.data.remarks ?? null,
+            deliveryAddress: parsed.data.deliveryAddress ?? null,
+            contactPhone: parsed.data.contactPhone ?? null,
+            deliveryNotes: parsed.data.deliveryNotes ?? null,
             clientCreatedAt: new Date(parsed.data.clientCreatedAt),
             lines: { create: computedLines },
             statusEvents: {
               create: {
+                fromStatus: null,
                 status: 'submitted',
                 actorId: req.user!.id,
                 note: 'Order submitted',
@@ -316,14 +501,27 @@ ordersRouter.post('/', requireAuth, async (req, res) => {
         });
       });
 
+      await writeAuditLog({
+        actorId: req.user!.id,
+        action: 'ORDER_CREATED',
+        entity: 'Order',
+        entityId: created.id,
+        diff: {
+          orderNo: created.orderNo,
+          customerName: created.customerName,
+          paymentMethod: created.paymentMethod,
+          grandTotal: created.grandTotal,
+        },
+      });
+
       void notifyAdmins({
         title: 'New Order Submitted',
-        body: `${req.user!.name} submitted ${formatPKR(grandTotal)}`,
+        body: `${req.user!.name} submitted ${created.orderNo ?? 'an order'} (${formatPKR(grandTotal)})`,
         orderId: created.id,
-        url: '/admin/orders',
+        url: `/admin/orders/${created.id}`,
       }).catch(() => undefined);
 
-      res.status(201).json(toOrderDTO(created));
+      res.status(201).json(toFullOrderDTO(created));
       return;
     } catch (err: unknown) {
       if (typeof err === 'object' && err && 'code' in err && err.code === 'P2002' && attempt < 2) {
@@ -342,50 +540,76 @@ ordersRouter.patch('/:id/status', requireAuth, async (req, res) => {
     return;
   }
 
-  const existing = await prisma.order.findUnique({ where: { id } });
+  const existing = await prisma.order.findUnique({ where: { id }, include: orderInclude });
   if (!existing) {
     res.status(404).json({ error: 'Order not found' });
     return;
   }
 
+  if (parsed.data.expectedVersion !== undefined && existing.version !== parsed.data.expectedVersion) {
+    res.status(409).json({
+      error: 'Concurrency conflict: this order was updated by someone else. Refresh to see the latest state.',
+      currentOrder: req.user!.role === 'dispatcher' ? toDispatcherOrderDTO(existing) : toFullOrderDTO(existing),
+    });
+    return;
+  }
+
   const currentStatus = existing.status as ServerOrderStatus;
   const nextStatus = parsed.data.status;
+  const assigned = existing.dispatcherId === req.user!.id;
+  const isOwner = existing.bookerId === req.user!.id;
+
   if (!ALLOWED_STATUS_TRANSITIONS[currentStatus]?.includes(nextStatus)) {
-    res.status(400).json({
+    res.status(409).json({
       error: `Cannot transition order from ${currentStatus} to ${nextStatus}`,
     });
     return;
   }
 
-  const assigned = existing.dispatcherId === req.user!.id;
-  if (!canChangeOrderStatus(req.user!.role, currentStatus, nextStatus, assigned)) {
+  if (!canChangeOrderStatus(req.user!.role, currentStatus, nextStatus, assigned, isOwner)) {
     res.status(403).json({ error: 'You are not allowed to make this status change' });
     return;
   }
 
-  if (nextStatus === 'failed_delivery' && !parsed.data.note?.trim()) {
-    res.status(400).json({ error: 'Please write the reason the delivery failed' });
+  if (nextStatus === 'dispatched' && !existing.dispatcherId) {
+    res.status(400).json({ error: 'Assign a dispatcher before dispatching this order' });
     return;
   }
 
+  const trimmedNote = parsed.data.note?.trim() ?? '';
+  if (nextStatus === 'failed_delivery' && !trimmedNote) {
+    res.status(400).json({ error: 'Please write the reason the delivery failed' });
+    return;
+  }
+  if (nextStatus === 'cancelled' && !trimmedNote) {
+    res.status(400).json({ error: 'Please provide a reason for cancelling this order' });
+    return;
+  }
+
+  const deliveryPhoto = nextStatus === 'delivered' ? parsed.data.deliveryPhoto ?? null : null;
+
   const updated = await prisma.$transaction(async (tx) => {
-    const order = await tx.order.update({
+    await tx.order.update({
       where: { id },
       data: {
         status: nextStatus,
-        ...(nextStatus === 'delivered' ? { codAmount: null } : {}),
+        version: { increment: 1 },
+        ...(nextStatus === 'cancelled' ? { cancelReason: trimmedNote } : {}),
+        ...(nextStatus === 'failed_delivery' ? { failedReason: trimmedNote } : {}),
+        ...(nextStatus === 'delivered' ? { codAmount: null, deliveryPhoto } : {}),
       },
-      include: orderInclude,
     });
     await tx.statusEvent.create({
       data: {
         orderId: id,
+        fromStatus: currentStatus,
         status: nextStatus,
         actorId: req.user!.id,
-        note: parsed.data.note || null,
+        note: trimmedNote || null,
+        photoData: deliveryPhoto,
       },
     });
-    return tx.order.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude });
+    return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
   });
 
   await writeAuditLog({
@@ -393,23 +617,40 @@ ordersRouter.patch('/:id/status', requireAuth, async (req, res) => {
     action: 'ORDER_STATUS_CHANGED',
     entity: 'Order',
     entityId: id,
-    diff: { from: currentStatus, to: nextStatus, note: parsed.data.note || null },
+    diff: { from: currentStatus, to: nextStatus, note: trimmedNote || null },
   });
 
   const orderRef = updated.orderNo ?? updated.id.slice(0, 8);
   const pushText: Record<ServerOrderStatus, { title: string; body: string } | null> = {
     submitted: null,
-    confirmed: { title: 'Order Confirmed', body: `${orderRef} confirmed` },
-    dispatched: { title: 'Order Dispatched', body: 'Your order is on the way' },
-    delivered: { title: 'Order Delivered', body: `${orderRef} delivered` },
-    failed_delivery: null,
-    cancelled: { title: 'Order Cancelled', body: `${orderRef} cancelled` },
+    confirmed: { title: 'Order Confirmed', body: `${orderRef} confirmed by the office` },
+    dispatched: { title: 'Order Dispatched', body: `${orderRef} is out for delivery` },
+    delivered: { title: 'Order Delivered', body: `${orderRef} was delivered` },
+    failed_delivery: {
+      title: 'Delivery Failed',
+      body: `${orderRef} delivery failed: ${trimmedNote}`,
+    },
+    cancelled: { title: 'Order Cancelled', body: `${orderRef} cancelled: ${trimmedNote}` },
   };
 
   if (nextStatus === 'failed_delivery') {
     void notifyAdmins({
       title: 'Delivery Failed',
-      body: `${orderRef} was not delivered. Decide whether to reschedule or cancel.`,
+      body: `${orderRef} was not delivered (${trimmedNote}). Reschedule or cancel.`,
+      orderId: updated.id,
+      url: `/admin/orders/${updated.id}`,
+    }).catch(() => undefined);
+
+    void notifyUser(updated.bookerId, {
+      title: 'Delivery Failed',
+      body: `${orderRef} delivery failed: ${trimmedNote}`,
+      orderId: updated.id,
+      url: `/orders/${updated.id}`,
+    }).catch(() => undefined);
+  } else if (nextStatus === 'cancelled' && req.user!.id === updated.bookerId) {
+    void notifyAdmins({
+      title: 'Order Cancelled by Booker',
+      body: `${req.user!.name} cancelled ${orderRef}: ${trimmedNote}`,
       orderId: updated.id,
       url: `/admin/orders/${updated.id}`,
     }).catch(() => undefined);
@@ -425,7 +666,9 @@ ordersRouter.patch('/:id/status', requireAuth, async (req, res) => {
     }
   }
 
-  res.json({ order: toOrderDTO(updated, req.user!.role === 'dispatcher') });
+  res.json({
+    order: req.user!.role === 'dispatcher' ? toDispatcherOrderDTO(updated) : toFullOrderDTO(updated),
+  });
 });
 
 ordersRouter.patch('/:id/assign', requireAuth, requireRole('admin'), async (req, res) => {
@@ -441,8 +684,19 @@ ordersRouter.patch('/:id/assign', requireAuth, requireRole('admin'), async (req,
     res.status(404).json({ error: 'Order not found' });
     return;
   }
+  if (parsed.data.expectedVersion !== undefined && existing.version !== parsed.data.expectedVersion) {
+    res.status(409).json({
+      error: 'Concurrency conflict: this order was updated by someone else. Refresh before assigning.',
+      currentOrder: toFullOrderDTO(existing),
+    });
+    return;
+  }
   if (existing.status === 'delivered' || existing.status === 'cancelled') {
-    res.status(400).json({ error: 'This order is already closed' });
+    res.status(409).json({ error: 'This order is already closed' });
+    return;
+  }
+  if (existing.status === 'submitted') {
+    res.status(409).json({ error: 'Confirm the order before assigning a dispatcher' });
     return;
   }
 
@@ -454,12 +708,36 @@ ordersRouter.patch('/:id/assign', requireAuth, requireRole('admin'), async (req,
       return;
     }
     dispatcher = { id: found.id, name: found.name };
+  } else if (existing.status === 'dispatched' || existing.status === 'failed_delivery') {
+    res.status(400).json({ error: 'Select a dispatcher for a dispatched order' });
+    return;
   }
 
-  const updated = await prisma.order.update({
-    where: { id },
-    data: { dispatcherId: dispatcher?.id ?? null },
-    include: orderInclude,
+  const shouldMoveToDispatched =
+    dispatcher !== null && (existing.status === 'confirmed' || existing.status === 'failed_delivery');
+  const nextStatus = shouldMoveToDispatched ? 'dispatched' : (existing.status as ServerOrderStatus);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.order.update({
+      where: { id },
+      data: {
+        dispatcherId: dispatcher?.id ?? null,
+        status: nextStatus,
+        version: { increment: 1 },
+      },
+    });
+    if (shouldMoveToDispatched) {
+      await tx.statusEvent.create({
+        data: {
+          orderId: id,
+          fromStatus: existing.status,
+          status: 'dispatched',
+          actorId: req.user!.id,
+          note: dispatcher ? `Assigned to ${dispatcher.name}` : null,
+        },
+      });
+    }
+    return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
   });
 
   await writeAuditLog({
@@ -473,16 +751,39 @@ ordersRouter.patch('/:id/assign', requireAuth, requireRole('admin'), async (req,
     },
   });
 
+  if (shouldMoveToDispatched) {
+    await writeAuditLog({
+      actorId: req.user!.id,
+      action: 'ORDER_STATUS_CHANGED',
+      entity: 'Order',
+      entityId: id,
+      diff: {
+        from: existing.status,
+        to: 'dispatched',
+        note: dispatcher ? `Assigned to ${dispatcher.name}` : null,
+      },
+    });
+  }
+
+  const orderRef = updated.orderNo ?? updated.id.slice(0, 8);
   if (dispatcher) {
     void notifyUser(dispatcher.id, {
       title: 'New Delivery Assigned',
-      body: `${updated.orderNo ?? 'Order'} is ready for you`,
+      body: `${orderRef} has been assigned to you`,
       orderId: updated.id,
       url: `/dispatch/orders/${updated.id}`,
     }).catch(() => undefined);
   }
+  if (shouldMoveToDispatched) {
+    void notifyUser(updated.bookerId, {
+      title: 'Order Dispatched',
+      body: `${orderRef} assigned to ${dispatcher?.name ?? 'dispatcher'} and out for delivery`,
+      orderId: updated.id,
+      url: `/orders/${updated.id}`,
+    }).catch(() => undefined);
+  }
 
-  res.json({ order: toOrderDTO(updated) });
+  res.json({ order: toFullOrderDTO(updated) });
 });
 
 ordersRouter.patch('/:id', requireAuth, async (req, res) => {
@@ -508,8 +809,19 @@ ordersRouter.patch('/:id', requireAuth, async (req, res) => {
     res.status(403).json({ error: 'You can only edit your own order before the office confirms it' });
     return;
   }
-  if (role === 'admin' && (existing.status === 'delivered' || existing.status === 'cancelled')) {
-    res.status(400).json({ error: 'This order is already closed' });
+  if (existing.status === 'delivered' || existing.status === 'cancelled') {
+    res.status(409).json({ error: 'This order is already closed' });
+    return;
+  }
+  if (
+    (parsed.data.expectedVersion !== undefined && existing.version !== parsed.data.expectedVersion) ||
+    (parsed.data.expectedUpdatedAt !== undefined &&
+      existing.updatedAt.toISOString() !== parsed.data.expectedUpdatedAt)
+  ) {
+    res.status(409).json({
+      error: 'Concurrency conflict: this order was modified by someone else. Refresh to see the latest changes.',
+      currentOrder: toFullOrderDTO(existing),
+    });
     return;
   }
   if (parsed.data.codAmount !== undefined && role !== 'admin') {
@@ -533,6 +845,20 @@ ordersRouter.patch('/:id', requireAuth, async (req, res) => {
     newSubtotal = computed.subtotal;
   }
 
+  const nextPaymentMethod = parsed.data.paymentMethod ?? (existing.paymentMethod as PaymentMethod);
+  const nextGrandTotal = newSubtotal ?? existing.grandTotal;
+  let nextCodAmount = parsed.data.codAmount;
+  if (nextCodAmount === undefined) {
+    if (parsed.data.paymentMethod === 'prepaid') {
+      nextCodAmount = null;
+    } else if (
+      nextPaymentMethod === 'cash_on_delivery' &&
+      (parsed.data.paymentMethod === 'cash_on_delivery' || newSubtotal !== null)
+    ) {
+      nextCodAmount = nextGrandTotal;
+    }
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     if (computedLines) {
       await tx.orderLine.deleteMany({ where: { orderId: id } });
@@ -541,11 +867,17 @@ ordersRouter.patch('/:id', requireAuth, async (req, res) => {
     return tx.order.update({
       where: { id },
       data: {
+        version: { increment: 1 },
+        ...(parsed.data.customerName !== undefined ? { customerName: parsed.data.customerName } : {}),
+        ...(parsed.data.deliveryDate !== undefined
+          ? { deliveryDate: parsed.data.deliveryDate ? new Date(parsed.data.deliveryDate) : null }
+          : {}),
+        ...(parsed.data.paymentMethod !== undefined ? { paymentMethod: parsed.data.paymentMethod } : {}),
         ...(parsed.data.remarks !== undefined ? { remarks: parsed.data.remarks } : {}),
         ...(parsed.data.deliveryAddress !== undefined ? { deliveryAddress: parsed.data.deliveryAddress } : {}),
         ...(parsed.data.contactPhone !== undefined ? { contactPhone: parsed.data.contactPhone } : {}),
         ...(parsed.data.deliveryNotes !== undefined ? { deliveryNotes: parsed.data.deliveryNotes } : {}),
-        ...(parsed.data.codAmount !== undefined ? { codAmount: parsed.data.codAmount } : {}),
+        ...(nextCodAmount !== undefined ? { codAmount: nextCodAmount } : {}),
         ...(newSubtotal !== null ? { subtotal: newSubtotal, grandTotal: newSubtotal } : {}),
       },
       include: orderInclude,
@@ -559,6 +891,9 @@ ordersRouter.patch('/:id', requireAuth, async (req, res) => {
     entityId: id,
     diff: {
       before: {
+        customerName: existing.customerName,
+        deliveryDate: existing.deliveryDate ? existing.deliveryDate.toISOString() : null,
+        paymentMethod: existing.paymentMethod,
         remarks: existing.remarks,
         deliveryAddress: existing.deliveryAddress,
         contactPhone: existing.contactPhone,
@@ -567,6 +902,9 @@ ordersRouter.patch('/:id', requireAuth, async (req, res) => {
         grandTotal: existing.grandTotal,
       },
       after: {
+        customerName: updated.customerName,
+        deliveryDate: updated.deliveryDate ? updated.deliveryDate.toISOString() : null,
+        paymentMethod: updated.paymentMethod,
         remarks: updated.remarks,
         deliveryAddress: updated.deliveryAddress,
         contactPhone: updated.contactPhone,
@@ -577,5 +915,5 @@ ordersRouter.patch('/:id', requireAuth, async (req, res) => {
     },
   });
 
-  res.json({ order: toOrderDTO(updated) });
+  res.json({ order: toFullOrderDTO(updated) });
 });

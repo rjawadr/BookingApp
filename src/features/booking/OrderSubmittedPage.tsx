@@ -107,7 +107,7 @@ export function OrderSubmittedPage() {
           <div className="mt-2 flex items-center justify-between text-sm">
             <span className="font-semibold text-[var(--gf-ink-muted)]">Grand Total</span>
             <span className="text-base font-extrabold text-[var(--gf-ink)] tabular-nums">
-              {formatPKR(order.grandTotal)}
+              {formatPKR(order.grandTotal ?? 0)}
             </span>
           </div>
           {order.remarks && (

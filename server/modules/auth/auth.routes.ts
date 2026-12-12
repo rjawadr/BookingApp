@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { loginSchema, type Role } from '../../../shared/contracts.ts';
+import { writeAuditLog } from '../../lib/audit.ts';
 import {
   clearRefreshCookie,
   hashToken,
@@ -94,13 +95,21 @@ authRouter.post('/login', async (req, res) => {
     },
   });
 
+  await writeAuditLog({
+    actorId: user.id,
+    action: 'USER_LOGIN',
+    entity: 'User',
+    entityId: user.id,
+    diff: { username: user.username, role: user.role },
+  });
+
   setRefreshCookie(res, req, refresh.token, refresh.expiresAt);
   const access = signAccessToken(authUser);
 
   res.json({
     accessToken: access.token,
     expiresAt: access.expiresAt,
-    user: { ...authUser, active: user.active },
+    user: { ...authUser, email: user.email, active: user.active },
   });
 });
 
@@ -163,7 +172,7 @@ authRouter.post('/refresh', async (req, res) => {
     res.json({
       accessToken: access.token,
       expiresAt: access.expiresAt,
-      user: { ...authUser, active: existing.user.active },
+      user: { ...authUser, email: existing.user.email, active: existing.user.active },
     });
   } catch {
     clearRefreshCookie(res, req);
@@ -186,16 +195,22 @@ authRouter.post('/logout', async (req, res) => {
 });
 
 authRouter.get('/me', requireAuth, async (req, res) => {
-  const devices = await prisma.refreshToken.findMany({
-    where: {
-      userId: req.user!.id,
-      revokedAt: null,
-      expiresAt: { gt: new Date() },
-    },
-    select: { id: true, userAgent: true, createdAt: true, expiresAt: true },
-    orderBy: { createdAt: 'desc' },
-  });
-  res.json({ user: { ...req.user, active: true }, devices });
+  const [userRecord, devices] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: req.user!.id },
+      select: { id: true, username: true, name: true, email: true, role: true, active: true },
+    }),
+    prisma.refreshToken.findMany({
+      where: {
+        userId: req.user!.id,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { id: true, userAgent: true, createdAt: true, expiresAt: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+  ]);
+  res.json({ user: userRecord ?? { ...req.user, email: null, active: true }, devices });
 });
 
 authRouter.delete('/devices/:tokenId', requireAuth, async (req, res) => {

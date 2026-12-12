@@ -16,7 +16,7 @@ function dayKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-reportsRouter.get('/booker', requireAuth, async (req, res) => {
+reportsRouter.get('/booker', requireAuth, requireRole('booker', 'admin'), async (req, res) => {
   const targetBookerId =
     req.user!.role === 'admin' && typeof req.query.bookerId === 'string' && req.query.bookerId
       ? req.query.bookerId
@@ -40,6 +40,7 @@ reportsRouter.get('/booker', requireAuth, async (req, res) => {
     confirmed: 0,
     dispatched: 0,
     delivered: 0,
+    failed_delivery: 0,
     cancelled: 0,
   };
   const dailyMap = new Map<string, { date: string; orders: number; sales: number }>();
@@ -90,6 +91,7 @@ reportsRouter.get('/admin', requireAuth, requireRole('admin'), async (req, res) 
     },
     include: {
       booker: { select: { id: true, name: true, username: true } },
+      dispatcher: { select: { id: true, name: true, username: true } },
       lines: { include: { item: { select: { sku: true } } } },
     },
     orderBy: { clientCreatedAt: 'desc' },
@@ -97,7 +99,17 @@ reportsRouter.get('/admin', requireAuth, requireRole('admin'), async (req, res) 
 
   let orderCount = 0;
   let cancelledCount = 0;
+  let deliveredCount = 0;
+  let failedCount = 0;
   let grossSales = 0;
+  const statusCounts: Record<string, number> = {
+    submitted: 0,
+    confirmed: 0,
+    dispatched: 0,
+    delivered: 0,
+    failed_delivery: 0,
+    cancelled: 0,
+  };
   const dailyMap = new Map<string, { date: string; orders: number; sales: number }>();
   const itemMap = new Map<
     string,
@@ -107,8 +119,41 @@ reportsRouter.get('/admin', requireAuth, requireRole('admin'), async (req, res) 
     string,
     { bookerId: string; bookerName: string; username: string; orderCount: number; deliveredCount: number; sales: number }
   >();
+  const dispatcherMap = new Map<
+    string,
+    {
+      dispatcherId: string;
+      dispatcherName: string;
+      username: string;
+      assignedCount: number;
+      deliveredCount: number;
+      failedCount: number;
+      activeCount: number;
+    }
+  >();
 
   for (const order of orders) {
+    statusCounts[order.status] = (statusCounts[order.status] || 0) + 1;
+    if (order.status === 'delivered') deliveredCount += 1;
+    if (order.status === 'failed_delivery') failedCount += 1;
+
+    if (order.dispatcherId && order.dispatcher) {
+      const dispEntry = dispatcherMap.get(order.dispatcherId) ?? {
+        dispatcherId: order.dispatcherId,
+        dispatcherName: order.dispatcher.name,
+        username: order.dispatcher.username,
+        assignedCount: 0,
+        deliveredCount: 0,
+        failedCount: 0,
+        activeCount: 0,
+      };
+      dispEntry.assignedCount += 1;
+      if (order.status === 'delivered') dispEntry.deliveredCount += 1;
+      else if (order.status === 'failed_delivery') dispEntry.failedCount += 1;
+      else if (order.status === 'dispatched' || order.status === 'confirmed') dispEntry.activeCount += 1;
+      dispatcherMap.set(order.dispatcherId, dispEntry);
+    }
+
     if (order.status === 'cancelled') {
       cancelledCount += 1;
       continue;
@@ -151,16 +196,24 @@ reportsRouter.get('/admin', requireAuth, requireRole('admin'), async (req, res) 
     }
   }
 
+  const deliveryAttempts = deliveredCount + failedCount;
+  const deliverySuccessRate = deliveryAttempts > 0 ? roundMoney((deliveredCount / deliveryAttempts) * 100) : null;
+
   res.json({
     range: { from: dayKey(fromDate), to: dayKey(toDate) },
+    statusCounts,
     salesSummary: {
       orderCount,
       cancelledCount,
+      deliveredCount,
+      failedCount,
+      deliverySuccessRate,
       grossSales,
       avgOrderValue: orderCount > 0 ? roundMoney(grossSales / orderCount) : 0,
       dailyTrend: [...dailyMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
     },
     itemWise: [...itemMap.values()].sort((a, b) => b.revenue - a.revenue),
     bookerWise: [...bookerMap.values()].sort((a, b) => b.sales - a.sales),
+    dispatcherWise: [...dispatcherMap.values()].sort((a, b) => b.assignedCount - a.assignedCount),
   });
 });

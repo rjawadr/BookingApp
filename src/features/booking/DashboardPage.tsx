@@ -67,7 +67,7 @@ export function DashboardPage() {
   const orders = useLocalOrders(user.role === 'booker' ? user.id : undefined);
 
   const todayOrders = orders.filter((o) => o.status !== 'cancelled' && isToday(o.clientCreatedAt));
-  const todayTotal = roundMoney(todayOrders.reduce((s, o) => s + o.grandTotal, 0));
+  const todayTotal = roundMoney(todayOrders.reduce((s, o) => s + (o.grandTotal ?? 0), 0));
   const queuedCount = orders.filter((o) => o.status === 'queued').length;
   const cartUnits = cartLines.reduce((s, l) => s + l.qty, 0);
 
