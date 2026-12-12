@@ -73,7 +73,8 @@ export function DispatchOrderDetailPage() {
   // Dispatchers never see per-item prices, but they must know the delivery amount:
   // cash to collect when set, otherwise the order total.
   const cashToCollect = order?.codAmount != null && order.codAmount > 0 ? order.codAmount : null;
-  const deliveryAmount = cashToCollect ?? order?.grandTotal ?? 0;
+  const orderTotal = order?.grandTotal ?? 0;
+  const deliveryAmount = cashToCollect ?? orderTotal;
 
   return (
     <AppShell title="Delivery Details" onSynced={() => void refetch()}>
@@ -156,9 +157,9 @@ export function DispatchOrderDetailPage() {
                   <p className="text-base font-extrabold text-amber-950 tabular-nums">
                     {formatPKR(deliveryAmount)}
                   </p>
-                  {cashToCollect != null && order.grandTotal > cashToCollect && (
+                  {cashToCollect != null && orderTotal > cashToCollect && (
                     <p className="mt-0.5 text-[11px] font-semibold text-amber-800">
-                      Order total {formatPKR(order.grandTotal)}
+                      Order total {formatPKR(orderTotal)}
                     </p>
                   )}
                 </div>

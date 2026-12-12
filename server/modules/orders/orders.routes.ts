@@ -34,7 +34,9 @@ const orderInclude = {
   },
 };
 
-// Explicit dispatcher select: database query never loads price columns (subtotal, grandTotal, listPrice, rate, lineTotal)
+// Explicit dispatcher select: the database never loads per-item price columns
+// (subtotal, listPrice, rate, lineTotal). Only the order grand total is loaded,
+// so the dispatcher can see the delivery amount when there is no cash to collect.
 const dispatcherOrderSelect = {
   id: true,
   orderNo: true,
@@ -43,6 +45,7 @@ const dispatcherOrderSelect = {
   dispatcherId: true,
   dispatcher: { select: { id: true, name: true, username: true } },
   status: true,
+  grandTotal: true,
   customerName: true,
   deliveryDate: true,
   paymentMethod: true,
@@ -94,18 +97,11 @@ function toFullOrderDTO(order: FullOrderRecord): OrderDTO {
     dispatcherId: order.dispatcherId ?? null,
     dispatcherName: order.dispatcher?.name ?? null,
     status: order.status as ServerOrderStatus,
-<<<<<<< HEAD
-    subtotal: hidePrices ? 0 : order.subtotal,
-    // Dispatchers need the delivery amount (cash to collect, or the order value).
-    // Only per-item prices, rates and totals stay hidden for them.
-    grandTotal: order.grandTotal,
-=======
     subtotal: order.subtotal,
     grandTotal: order.grandTotal,
     customerName: order.customerName ?? null,
     deliveryDate: order.deliveryDate ? order.deliveryDate.toISOString() : null,
     paymentMethod: (order.paymentMethod as PaymentMethod) || 'cash_on_delivery',
->>>>>>> 124dc49c0863a0139eb4aad83851b058579a0baf
     remarks: order.remarks,
     deliveryAddress: order.deliveryAddress ?? null,
     contactPhone: order.contactPhone ?? null,
@@ -151,6 +147,8 @@ function toDispatcherOrderDTO(order: DispatcherOrderRecord): OrderDTO {
     dispatcherId: order.dispatcherId ?? null,
     dispatcherName: order.dispatcher?.name ?? null,
     status: order.status as ServerOrderStatus,
+    // Delivery amount fallback: cash to collect when set, otherwise the order total.
+    grandTotal: order.grandTotal,
     customerName: order.customerName ?? null,
     deliveryDate: order.deliveryDate ? order.deliveryDate.toISOString() : null,
     paymentMethod,
@@ -158,7 +156,8 @@ function toDispatcherOrderDTO(order: DispatcherOrderRecord): OrderDTO {
     deliveryAddress: order.deliveryAddress ?? null,
     contactPhone: order.contactPhone ?? null,
     deliveryNotes: order.deliveryNotes ?? null,
-    // COD collect amount only when cash_on_delivery; zero/null for prepaid. Never expose item prices/totals.
+    // COD collect amount only when cash_on_delivery; zero/null for prepaid.
+    // Per-item prices and subtotal are never exposed.
     codAmount: paymentMethod === 'cash_on_delivery' ? (order.codAmount ?? null) : null,
     cancelReason: order.cancelReason ?? null,
     failedReason: order.failedReason ?? null,

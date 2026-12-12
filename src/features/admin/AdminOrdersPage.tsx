@@ -200,7 +200,7 @@ export function AdminOrdersPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <select
               aria-label="Filter by booker"
               value={bookerFilter}
@@ -297,7 +297,7 @@ export function AdminOrdersPage() {
         ) : (
           <>
             {/* Mobile cards (< 640px) */}
-            <div className="space-y-3 sm:hidden">
+            <div className="space-y-3 lg:hidden">
               {orders.map((order) => (
                 <div key={order.id} className="card-surface rounded-2xl p-4">
                   <div className="flex items-start justify-between gap-2">
@@ -342,8 +342,8 @@ export function AdminOrdersPage() {
               ))}
             </div>
 
-            {/* Desktop table (>= 640px) */}
-            <div className="card-surface hidden overflow-hidden rounded-[22px] sm:block">
+            {/* Desktop table (>= 1024px) */}
+            <div className="card-surface hidden overflow-x-auto rounded-[22px] lg:block">
               <table className="w-full text-start text-sm">
                 <thead className="border-b border-[var(--gf-border)] bg-[var(--gf-canvas)] text-xs font-extrabold text-[var(--gf-ink-muted)]">
                   <tr>

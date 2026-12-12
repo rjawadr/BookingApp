@@ -43,6 +43,7 @@ export function OrderDetailPage() {
 
   const order = remoteOrder ?? local?.order;
   const isFailed = local?.outbox?.status === 'failed';
+  const hasEvents = Boolean(order?.statusEvents?.length);
   const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
   const canEdit =
     Boolean(order) &&
@@ -106,8 +107,10 @@ export function OrderDetailPage() {
             Order not found.
           </div>
         ) : (
-          <>
-            <section className="card-surface animate-spring-in rounded-[24px] p-5">
+          <div className={hasEvents ? 'grid gap-4 lg:grid-cols-3 lg:items-start' : 'space-y-4'}>
+            <section
+              className={`card-surface animate-spring-in rounded-[24px] p-5 ${hasEvents ? 'lg:col-span-2' : ''}`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-mono-code text-base font-extrabold text-[var(--gf-ink)]">
@@ -270,7 +273,7 @@ export function OrderDetailPage() {
             </section>
 
             {order.statusEvents && <OrderTimeline events={order.statusEvents} />}
-          </>
+          </div>
         )}
       </div>
     </AppShell>

@@ -87,7 +87,7 @@ export function SelectItemsPage() {
   return (
     <AppShell title="Catalog">
       <div className="space-y-4 pb-28">
-        <div className="chrome-glass sticky top-[61px] z-20 -mx-4 border-b px-4 py-3 md:top-[109px]">
+        <div className="chrome-glass sticky top-[var(--app-header-height)] z-20 -mx-4 border-b px-4 py-3">
           <div className="flex items-center gap-2">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute start-3.5 top-3.5 h-4 w-4 text-[var(--gf-ink-muted)]" />
@@ -275,7 +275,7 @@ export function SelectItemsPage() {
       {/* Frosted floating cart dock */}
       {cartStats.count > 0 && (
         <div className="fixed inset-x-0 bottom-[74px] z-20 px-4 md:bottom-5">
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-2xl lg:max-w-4xl">
             <Link
               to="/book/cart"
               onClick={hapticTap}

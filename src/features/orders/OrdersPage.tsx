@@ -187,7 +187,7 @@ export function OrdersPage() {
           </div>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
           {tabs.map((t) => (
             <button
               key={t.id}

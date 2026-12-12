@@ -11,7 +11,7 @@ import {
   ShoppingBag,
   Truck,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { db } from '../lib/db.ts';
 import { usePwaStore } from '../lib/pwa.ts';
@@ -36,9 +36,27 @@ export function AppShell({
   const { needRefresh, applyUpdate, installPrompt, dismissedInstall, triggerInstall, dismissInstall, storagePersisted } =
     usePwaStore();
   const location = useLocation();
+  const headerRef = useRef<HTMLElement>(null);
+
+  // Publish the live header height so sticky page elements (catalog search,
+  // banners, etc.) can sit directly below it on every screen size.
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const sync = () => root.style.setProperty('--app-header-height', `${el.offsetHeight}px`);
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--app-header-height');
+    };
+  }, []);
 
   const outboxCount = useLiveQuery(() => db.outbox.count(), [], 0);
   const cartCount = cartLines.reduce((sum, l) => sum + l.qty, 0);
+  const widthClass = wide ? 'max-w-5xl' : 'max-w-2xl lg:max-w-4xl';
 
   const navItems =
     user?.role === 'dispatcher'
@@ -60,11 +78,9 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh pb-28 md:pb-12">
-      <header className="chrome-glass sticky top-0 z-30 border-b">
+      <header ref={headerRef} className="chrome-glass sticky top-0 z-30 border-b">
         <div
-          className={`mx-auto flex items-center justify-between gap-2 px-4 py-2.5 ${
-            wide ? 'max-w-5xl' : 'max-w-2xl'
-          }`}
+          className={`mx-auto flex items-center justify-between gap-2 px-4 py-2.5 sm:gap-3 ${widthClass}`}
         >
           <div className="flex min-w-0 items-center gap-3">
             <Link
@@ -114,7 +130,7 @@ export function AppShell({
         {/* Desktop navigation strip */}
         <nav
           aria-label="Primary navigation"
-          className={`mx-auto hidden gap-1.5 px-4 pb-2.5 md:flex ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}
+          className={`mx-auto hidden gap-1.5 px-4 pb-2.5 md:flex ${widthClass}`}
         >
           {navItems.map((item) => {
             const active = item.match(location.pathname);
@@ -144,7 +160,7 @@ export function AppShell({
           className="border-b border-blue-200 bg-blue-50/95 px-4 py-2.5 text-blue-950 backdrop-blur"
         >
           <div
-            className={`mx-auto flex items-center justify-between gap-3 ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}
+            className={`mx-auto flex items-center justify-between gap-3 ${widthClass}`}
           >
             <p className="text-xs font-semibold">
               A new InstaBook update is ready. Reload when you finish your current booking.
@@ -164,7 +180,7 @@ export function AppShell({
       {/* Storage persistence warning */}
       {outboxCount > 0 && storagePersisted === false && (
         <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-amber-950">
-          <div className={`mx-auto text-xs font-medium ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}>
+          <div className={`mx-auto text-xs font-medium ${widthClass}`}>
             This phone may remove saved orders if storage runs low. Send your {outboxCount} waiting order(s) soon to
             keep them safe.
           </div>
@@ -173,7 +189,7 @@ export function AppShell({
 
       {/* Optional install prompt */}
       {installPrompt && !dismissedInstall && (
-        <div className="mx-auto mt-3 px-4" style={{ maxWidth: wide ? '64rem' : '42rem' }}>
+        <div className={`mx-auto mt-3 px-4 ${widthClass}`}>
           <div className="card-surface animate-spring-in flex items-center justify-between gap-3 rounded-2xl p-3.5">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--gf-brand-soft)] text-[var(--gf-brand)]">
@@ -204,7 +220,7 @@ export function AppShell({
         </div>
       )}
 
-      <main className={`mx-auto px-4 pt-4 ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}>{children}</main>
+      <main className={`mx-auto px-4 pt-4 sm:pt-5 ${widthClass}`}>{children}</main>
 
       {/* Translucent iOS-style bottom tab bar */}
       <nav
@@ -230,7 +246,7 @@ export function AppShell({
                 >
                   <Icon className="h-[19px] w-[19px]" />
                 </span>
-                <span>{item.label}</span>
+                <span className="max-w-full truncate">{item.label}</span>
                 {item.to === '/book/items' && cartCount > 0 && (
                   <span className="absolute top-0.5 ms-7 rounded-full bg-[var(--gf-brand)] px-1.5 text-[10px] font-extrabold text-white tabular-nums shadow-xs">
                     {cartCount}

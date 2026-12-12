@@ -137,12 +137,12 @@ export function DashboardPage() {
         )}
 
         {/* Primary Action Tiles */}
-        <section className="grid grid-cols-2 gap-3">
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Link
             to="/book/items"
             onClick={hapticTap}
             style={{ animationDelay: '40ms' }}
-            className="tap-press animate-spring-in col-span-2 flex min-h-18 items-center justify-between rounded-[24px] bg-[var(--gf-brand)] p-4 text-white shadow-md hover:bg-[var(--gf-brand-dark)]"
+            className="tap-press animate-spring-in col-span-2 flex min-h-18 items-center justify-between rounded-[24px] bg-[var(--gf-brand)] p-4 text-white shadow-md hover:bg-[var(--gf-brand-dark)] sm:col-span-4"
           >
             <div className="flex items-center gap-3.5">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20">
@@ -220,7 +220,7 @@ export function DashboardPage() {
             <Link
               to="/admin"
               onClick={hapticTap}
-              className="tap-press col-span-2 flex min-h-14 items-center justify-between rounded-2xl border border-[var(--gf-brand-border)] bg-[var(--gf-brand-soft)] px-4 py-3 text-[var(--gf-brand-dark)]"
+              className="tap-press col-span-2 flex min-h-14 items-center justify-between rounded-2xl border border-[var(--gf-brand-border)] bg-[var(--gf-brand-soft)] px-4 py-3 text-[var(--gf-brand-dark)] sm:col-span-4"
             >
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="h-5 w-5" />

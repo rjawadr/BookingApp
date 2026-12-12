@@ -43,9 +43,10 @@ function patchStatus(
   });
 }
 
-function assertDispatcherHasNoPrices(order: Record<string, unknown>) {
+function assertDispatcherHasNoItemPrices(order: Record<string, unknown>) {
+  // The delivery amount (grand total) is allowed; per-item prices are not.
   expect('subtotal' in order).toBe(false);
-  expect('grandTotal' in order).toBe(false);
+  expect(typeof order.grandTotal).toBe('number');
   const lines = (order.lines as Array<Record<string, unknown>>) ?? [];
   expect(lines.length).toBeGreaterThan(0);
   for (const line of lines) {
@@ -320,18 +321,9 @@ describe('Green Food Booking MVP', () => {
       await fetch(`${baseUrl}/api/orders/${orderId}`, {
         headers: { Authorization: `Bearer ${dispatcherToken}` },
       })
-    ).json()) as {
-      order: {
-        subtotal: number;
-        grandTotal: number;
-        lines: Array<{ rate: number; lineTotal: number }>;
-      };
-    };
+    ).json()) as { order: Record<string, unknown> };
     expect(dispatcherOrder.order.grandTotal).toBe(created1.grandTotal);
-    expect(dispatcherOrder.order.subtotal).toBe(0);
-    expect(
-      dispatcherOrder.order.lines.every((line) => line.rate === 0 && line.lineTotal === 0),
-    ).toBe(true);
+    assertDispatcherHasNoItemPrices(dispatcherOrder.order);
 
     // The dispatcher's list contains only their own assigned orders
     const dispatchList = (await (
@@ -340,7 +332,7 @@ describe('Green Food Booking MVP', () => {
     expect(dispatchList.orders.length).toBeGreaterThan(0);
     for (const row of dispatchList.orders) {
       expect(row.dispatcherId).toBe(dispatcherId);
-      assertDispatcherHasNoPrices(row);
+      assertDispatcherHasNoItemPrices(row);
     }
 
     const dispatchDetailRes = await fetch(`${baseUrl}/api/orders/${orderId}`, {
@@ -348,7 +340,7 @@ describe('Green Food Booking MVP', () => {
     });
     expect(dispatchDetailRes.status).toBe(200);
     const dispatchDetail = (await dispatchDetailRes.json()) as { order: Record<string, unknown> };
-    assertDispatcherHasNoPrices(dispatchDetail.order);
+    assertDispatcherHasNoItemPrices(dispatchDetail.order);
     expect(dispatchDetail.order.codAmount).toBe(created1.grandTotal);
 
     // Dispatcher cannot cancel
@@ -359,7 +351,7 @@ describe('Green Food Booking MVP', () => {
     const failRes = await patchStatus(orderId, dispatcherToken, 'failed_delivery', 'Customer not home');
     expect(failRes.status).toBe(200);
     const failedBody = (await failRes.json()) as { order: Record<string, unknown> };
-    assertDispatcherHasNoPrices(failedBody.order);
+    assertDispatcherHasNoItemPrices(failedBody.order);
 
     // Both Admin AND Booker receive in-app notification for failed_delivery
     await new Promise((r) => setTimeout(r, 80));
@@ -390,7 +382,7 @@ describe('Green Food Booking MVP', () => {
     expect((await patchStatus(orderId, adminToken, 'dispatched', 'Rescheduled for evening')).status).toBe(200);
     const deliverRes = await patchStatus(orderId, dispatcherToken, 'delivered', 'Handed to shopkeeper');
     expect(deliverRes.status).toBe(200);
-    assertDispatcherHasNoPrices(((await deliverRes.json()) as { order: Record<string, unknown> }).order);
+    assertDispatcherHasNoItemPrices(((await deliverRes.json()) as { order: Record<string, unknown> }).order);
 
     // Delivered orders are locked (cannot cancel -> 409)
     expect((await patchStatus(orderId, adminToken, 'cancelled', 'Late cancel')).status).toBe(409);

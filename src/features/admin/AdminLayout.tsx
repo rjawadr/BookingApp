@@ -18,7 +18,7 @@ export function AdminLayout({ children, onSynced }: { children: ReactNode; onSyn
   return (
     <AppShell title="InstaBook Admin" wide onSynced={onSynced}>
       <div className="space-y-4">
-        <nav aria-label="Admin sections" className="flex gap-2 overflow-x-auto pb-1">
+        <nav aria-label="Admin sections" className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
           {links.map((item) => {
             const Icon = item.icon;
             return (
@@ -26,14 +26,15 @@ export function AdminLayout({ children, onSynced }: { children: ReactNode; onSyn
                 key={item.to}
                 to={item.to}
                 onClick={hapticTap}
-                className={`tap-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold ${
+                aria-current={item.active ? 'page' : undefined}
+                className={`tap-press inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-full px-1.5 text-xs font-extrabold sm:shrink-0 sm:gap-1.5 sm:px-4 ${
                   item.active
                     ? 'bg-[var(--gf-brand)] text-white shadow-sm'
                     : 'card-surface text-[var(--gf-ink-muted)] hover:text-[var(--gf-ink)]'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                <span>{item.label}</span>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
               </Link>
             );
           })}

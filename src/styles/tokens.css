@@ -31,6 +31,12 @@
 
   --gf-font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --gf-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /*
+   * Live app header height, updated by AppShell. The fallback keeps sticky
+   * elements in the right place on first paint and when JS is still loading.
+   */
+  --app-header-height: 61px;
 }
 
 @layer base {
@@ -68,6 +74,19 @@
   textarea:focus-visible {
     outline: 3px solid var(--gf-brand);
     outline-offset: 2px;
+  }
+}
+
+/*
+ * Keep form controls at 16px on phones and small tablets. Anything smaller
+ * makes iOS Safari zoom the whole page when a field is focused, which breaks
+ * the layout until the user pinches back out.
+ */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 

@@ -220,7 +220,7 @@ export function AdminItemsPage() {
         )}
 
         {/* Mobile cards (< 640px) */}
-        <div className="space-y-2.5 sm:hidden">
+        <div className="space-y-2.5 lg:hidden">
           {items.map((item) => (
             <div key={item.id} className="card-surface rounded-2xl p-4">
               <div className="flex items-start justify-between gap-2">
@@ -256,7 +256,7 @@ export function AdminItemsPage() {
         </div>
 
         {/* Desktop table */}
-        <div className="card-surface hidden overflow-hidden rounded-[22px] sm:block">
+        <div className="card-surface hidden overflow-x-auto rounded-[22px] lg:block">
           <table className="w-full text-start text-sm">
             <thead className="border-b border-[var(--gf-border)] bg-[var(--gf-canvas)] text-xs font-extrabold text-[var(--gf-ink-muted)]">
               <tr>

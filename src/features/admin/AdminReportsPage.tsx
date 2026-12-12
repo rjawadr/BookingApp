@@ -292,7 +292,7 @@ export function AdminReportsPage() {
             )}
 
             {tab === 'items' && (
-              <div className="overflow-hidden rounded-2xl border border-[var(--gf-border)] bg-white">
+              <div className="overflow-x-auto rounded-2xl border border-[var(--gf-border)] bg-white">
                 <div className="divide-y divide-[var(--gf-surface-muted)] sm:hidden">
                   {data.itemWise.map((row) => (
                     <div key={row.itemId} className="flex items-center justify-between p-4">
@@ -337,7 +337,7 @@ export function AdminReportsPage() {
             )}
 
             {tab === 'bookers' && (
-              <div className="overflow-hidden rounded-2xl border border-[var(--gf-border)] bg-white">
+              <div className="overflow-x-auto rounded-2xl border border-[var(--gf-border)] bg-white">
                 <div className="divide-y divide-[var(--gf-surface-muted)] sm:hidden">
                   {data.bookerWise.map((row) => (
                     <div key={row.bookerId} className="flex items-center justify-between p-4">
@@ -384,7 +384,7 @@ export function AdminReportsPage() {
             )}
 
             {tab === 'dispatchers' && (
-              <div className="overflow-hidden rounded-2xl border border-[var(--gf-border)] bg-white">
+              <div className="overflow-x-auto rounded-2xl border border-[var(--gf-border)] bg-white">
                 {data.dispatcherWise.length === 0 ? (
                   <p className="p-4 text-xs text-[var(--gf-ink-muted)]">No dispatched deliveries in this period.</p>
                 ) : (

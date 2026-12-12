@@ -23,7 +23,7 @@ const ACTIVE_STATUSES = ['confirmed', 'dispatched', 'failed_delivery'];
 
 function AmountBadge({ order }: { order: OrderDTO }) {
   const collect = order.codAmount != null && order.codAmount > 0 ? order.codAmount : null;
-  const amount = collect ?? order.grandTotal;
+  const amount = collect ?? order.grandTotal ?? 0;
   if (amount <= 0) return null;
   return (
     <p
@@ -73,7 +73,7 @@ export function DispatchPage() {
           </button>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
           {FILTERS.map((item) => (
             <button
               key={item.id}

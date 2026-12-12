@@ -137,13 +137,7 @@ export function LoginPage() {
           <div className="card-surface rounded-2xl p-4 text-xs text-[var(--gf-ink-muted)]">
             <p className="mb-2.5 font-bold text-[var(--gf-ink)]">Demo accounts (development only)</p>
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => quickFill('ali.raza', 'booker123')}
-                className="tap-press min-h-10 rounded-full border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3.5 font-semibold text-[var(--gf-ink)] hover:border-[var(--gf-brand)]"
-              >
-                Booker: ali.raza
-              </button>
+
               <button
                 type="button"
                 onClick={() => quickFill('bilal.khan', 'booker123')}
