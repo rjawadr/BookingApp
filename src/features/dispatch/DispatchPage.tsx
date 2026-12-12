@@ -21,6 +21,21 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 
 const ACTIVE_STATUSES = ['confirmed', 'dispatched', 'failed_delivery'];
 
+function AmountBadge({ order }: { order: OrderDTO }) {
+  const collect = order.codAmount != null && order.codAmount > 0 ? order.codAmount : null;
+  const amount = collect ?? order.grandTotal;
+  if (amount <= 0) return null;
+  return (
+    <p
+      className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-extrabold ${
+        collect != null ? 'bg-amber-100 text-amber-900' : 'bg-[var(--gf-canvas)] text-[var(--gf-ink)]'
+      }`}
+    >
+      {collect != null ? `Collect ${formatPKR(collect)}` : `Amount ${formatPKR(amount)}`}
+    </p>
+  );
+}
+
 export function DispatchPage() {
   const [filter, setFilter] = useState<Filter>('active');
 
@@ -126,11 +141,7 @@ export function DispatchPage() {
                   )}
                 </div>
 
-                {order.codAmount != null && order.codAmount > 0 && (
-                  <p className="mt-2 inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-900">
-                    Collect {formatPKR(order.codAmount)}
-                  </p>
-                )}
+                <AmountBadge order={order} />
               </Link>
             ))}
           </div>

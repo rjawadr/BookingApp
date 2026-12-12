@@ -229,6 +229,24 @@ describe('Green Food Booking MVP', () => {
     });
     expect(assignRes.status).toBe(200);
 
+    // The dispatcher can see the delivery amount, but not per-item prices
+    const dispatcherOrder = (await (
+      await fetch(`${baseUrl}/api/orders/${orderId}`, {
+        headers: { Authorization: `Bearer ${dispatcherToken}` },
+      })
+    ).json()) as {
+      order: {
+        subtotal: number;
+        grandTotal: number;
+        lines: Array<{ rate: number; lineTotal: number }>;
+      };
+    };
+    expect(dispatcherOrder.order.grandTotal).toBe(created1.grandTotal);
+    expect(dispatcherOrder.order.subtotal).toBe(0);
+    expect(
+      dispatcherOrder.order.lines.every((line) => line.rate === 0 && line.lineTotal === 0),
+    ).toBe(true);
+
     // The dispatcher's list contains only their own assigned orders
     const dispatchList = (await (
       await fetch(`${baseUrl}/api/orders`, { headers: { Authorization: `Bearer ${dispatcherToken}` } })

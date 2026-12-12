@@ -79,7 +79,9 @@ function toOrderDTO(
     dispatcherName: order.dispatcher?.name ?? null,
     status: order.status as ServerOrderStatus,
     subtotal: hidePrices ? 0 : order.subtotal,
-    grandTotal: hidePrices ? 0 : order.grandTotal,
+    // Dispatchers need the delivery amount (cash to collect, or the order value).
+    // Only per-item prices, rates and totals stay hidden for them.
+    grandTotal: order.grandTotal,
     remarks: order.remarks,
     deliveryAddress: order.deliveryAddress ?? null,
     contactPhone: order.contactPhone ?? null,

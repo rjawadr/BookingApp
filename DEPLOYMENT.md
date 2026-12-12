@@ -254,7 +254,7 @@ If you do not need the demo accounts, disable them in **Admin → People** after
 ### Who can do what
 
 - **Booker** books orders and sees only their own. They can edit an order until the office confirms it.
-- **Dispatcher** sees only orders assigned to them. They can mark a delivery dispatched, delivered, or failed (with a reason). They cannot confirm, cancel, or see prices.
+- **Dispatcher** sees only orders assigned to them. They can mark a delivery dispatched, delivered, or failed (with a reason). They cannot confirm or cancel. They see the delivery amount (cash to collect, or the order total when there is no cash to collect) but not per‑item prices.
 - **Admin** confirms orders, assigns a dispatcher, cancels, edits delivery details, manages people and roles, and sees all reports and activity.
 
 The quick‑fill demo buttons on the sign‑in screen are hidden in the production build. They remain available only while developing on your own computer.
@@ -592,7 +592,7 @@ Print this and tick each line:
 - [ ] Admin signs in with a new, private password.
 - [ ] `admin123`, `booker123`, `dispatch123` are no longer usable.
 - [ ] Demo booker and dispatcher accounts are changed or disabled.
-- [ ] A dispatcher phone can see only its assigned orders, with no prices (except cash to collect).
+- [ ] A dispatcher phone can see only its assigned orders, with the delivery amount shown (no per‑item prices).
 - [ ] Settings are correct (price limit, order prefix, cutoff).
 - [ ] Item names, pack sizes, and prices are correct.
 - [ ] A test order can be created, confirmed, dispatched, and delivered.
