@@ -21,7 +21,7 @@ export function BookerReportsPage() {
   const user = useAuthStore((s) => s.user)!;
   const localOrders = useLocalOrders(user.role === 'booker' ? user.id : undefined);
   const queuedOrders = localOrders.filter((o) => o.status === 'queued');
-  const queuedTotal = roundMoney(queuedOrders.reduce((s, o) => s + o.grandTotal, 0));
+  const queuedTotal = roundMoney(queuedOrders.reduce((s, o) => s + (o.grandTotal ?? 0), 0));
 
   const { data, isFetching, refetch } = useQuery<BookerReport>({
     queryKey: ['booker-report'],

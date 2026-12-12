@@ -40,22 +40,18 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
   ],
   server: {
-    host: true,
+    host: '0.0.0.0',
     allowedHosts: true,
-    port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:3001',
-        changeOrigin: true,
-      },
-    },
+    port: 3000,
+    hmr: false,
   },
   preview: {
-    host: true,
-    port: 4173,
+    host: '0.0.0.0',
+    port: 3000,
   },
 });

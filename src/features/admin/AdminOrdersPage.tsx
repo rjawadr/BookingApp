@@ -9,12 +9,14 @@ import {
   SERVER_ORDER_STATUSES,
   type OrderDTO,
   type ServerOrderStatus,
+  type UserDTO,
 } from '../../../shared/contracts.ts';
 import { apiFetch, ApiError } from '../../lib/api.ts';
 import { downloadCsv } from '../../lib/csv.ts';
 import { dateStamp, formatLocalDateTime, localDayStartIso } from '../../lib/dates.ts';
 import { hapticTap } from '../../lib/haptics.ts';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.ts';
+import { Sheet } from '../../ui/Sheet.tsx';
 import { StatusPill } from '../../ui/StatusPill.tsx';
 import { useToastStore } from '../../ui/Toast.tsx';
 import { AdminLayout } from './AdminLayout.tsx';
@@ -53,17 +55,31 @@ function rangeParams(range: RangeKey): { from?: string; to?: string } {
 
 export function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [bookerFilter, setBookerFilter] = useState<string>('');
+  const [dispatcherFilter, setDispatcherFilter] = useState<string>('');
   const [search, setSearch] = useState('');
   const [range, setRange] = useState<RangeKey>('all');
+  const [cancelTarget, setCancelTarget] = useState<{ id: string; orderNo: string; version?: number } | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
   const debouncedSearch = useDebouncedValue(search, 250).trim();
   const queryClient = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
 
+  const { data: usersData } = useQuery<{ users: UserDTO[] }>({
+    queryKey: ['admin-users'],
+    queryFn: () => apiFetch<{ users: UserDTO[] }>('/users'),
+  });
+
+  const bookers = (usersData?.users ?? []).filter((u) => u.role === 'booker' || u.role === 'admin');
+  const dispatchers = (usersData?.users ?? []).filter((u) => u.role === 'dispatcher');
+
   const { data, isFetching, refetch } = useQuery({
-    queryKey: ['admin-orders', statusFilter, debouncedSearch, range],
+    queryKey: ['admin-orders', statusFilter, bookerFilter, dispatcherFilter, debouncedSearch, range],
     queryFn: () => {
       const params = new URLSearchParams();
       if (statusFilter) params.set('status', statusFilter);
+      if (bookerFilter) params.set('bookerId', bookerFilter);
+      if (dispatcherFilter) params.set('dispatcherId', dispatcherFilter);
       if (debouncedSearch) params.set('q', debouncedSearch);
       const dates = rangeParams(range);
       if (dates.from) params.set('from', dates.from);
@@ -74,13 +90,25 @@ export function AdminOrdersPage() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: ServerOrderStatus }) =>
+    mutationFn: ({
+      id,
+      status,
+      note,
+      expectedVersion,
+    }: {
+      id: string;
+      status: ServerOrderStatus;
+      note?: string;
+      expectedVersion?: number;
+    }) =>
       apiFetch<{ order: OrderDTO }>(`/orders/${id}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, note, expectedVersion }),
       }),
     onSuccess: (res) => {
       pushToast(`Order ${res.order.orderNo ?? res.order.id} marked as ${res.order.status}`, 'success');
+      setCancelTarget(null);
+      setCancelReason('');
       void queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-order', res.order.id] });
       void queryClient.invalidateQueries({ queryKey: ['admin-reports'] });
@@ -100,22 +128,29 @@ export function AdminOrdersPage() {
     hapticTap();
     downloadCsv(
       `instabook-orders-${dateStamp()}.csv`,
-      ['Order No', 'Booked On', 'Booker', 'Status', 'Items', 'Units', 'Grand Total (PKR)', 'Remarks'],
+      ['Order No', 'Booked On', 'Customer', 'Booker', 'Dispatcher', 'Status', 'Items', 'Units', 'Grand Total (PKR)', 'Remarks'],
       orders.map((order) => [
         order.orderNo ?? order.id,
         formatLocalDateTime(order.clientCreatedAt),
+        order.customerName ?? '',
         order.bookerName ?? '',
+        order.dispatcherName ?? '',
         order.status,
         order.lines.length,
         order.lines.reduce((sum, line) => sum + line.qty, 0),
-        order.grandTotal,
+        order.grandTotal ?? 0,
         order.remarks ?? '',
       ]),
     );
     pushToast(`${orders.length} order(s) downloaded`, 'success');
   };
 
-  const hasFilters = Boolean(debouncedSearch) || range !== 'all' || Boolean(statusFilter);
+  const hasFilters =
+    Boolean(debouncedSearch) ||
+    range !== 'all' ||
+    Boolean(statusFilter) ||
+    Boolean(bookerFilter) ||
+    Boolean(dispatcherFilter);
 
   return (
     <AdminLayout onSynced={() => void refetch()}>
@@ -128,7 +163,7 @@ export function AdminOrdersPage() {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search order no, booker, item, or remarks…"
+                placeholder="Search order no, customer, booker, item, or remarks…"
                 aria-label="Search orders"
                 className="min-h-11 w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] ps-9 pe-9 text-sm"
               />
@@ -163,6 +198,36 @@ export function AdminOrdersPage() {
                 Refresh
               </button>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <select
+              aria-label="Filter by booker"
+              value={bookerFilter}
+              onChange={(e) => setBookerFilter(e.target.value)}
+              className="min-h-10 rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3 text-xs font-bold text-[var(--gf-ink)]"
+            >
+              <option value="">All bookers</option>
+              {bookers.map((b) => (
+                <option key={b.id} value={b.id}>
+                  Booker: {b.name} (@{b.username})
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by dispatcher"
+              value={dispatcherFilter}
+              onChange={(e) => setDispatcherFilter(e.target.value)}
+              className="min-h-10 rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3 text-xs font-bold text-[var(--gf-ink)]"
+            >
+              <option value="">All dispatchers</option>
+              <option value="unassigned">Unassigned orders</option>
+              {dispatchers.map((d) => (
+                <option key={d.id} value={d.id}>
+                  Dispatcher: {d.name} (@{d.username})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -220,6 +285,8 @@ export function AdminOrdersPage() {
                   setSearch('');
                   setRange('all');
                   setStatusFilter('');
+                  setBookerFilter('');
+                  setDispatcherFilter('');
                 }}
                 className="tap-press mt-3 min-h-10 rounded-full border border-[var(--gf-border)] bg-white px-4 text-xs font-bold"
               >
@@ -242,7 +309,10 @@ export function AdminOrdersPage() {
                       >
                         {order.orderNo ?? order.id}
                       </Link>
-                      <p className="text-xs font-semibold text-[var(--gf-ink)]">{order.bookerName}</p>
+                      {order.customerName && (
+                        <p className="text-xs font-bold text-[var(--gf-ink)]">{order.customerName}</p>
+                      )}
+                      <p className="text-xs font-semibold text-[var(--gf-ink-muted)]">{order.bookerName}</p>
                       {order.dispatcherName && (
                         <p className="text-[11px] font-semibold text-[var(--gf-brand-dark)]">
                           Delivery: {order.dispatcherName}
@@ -257,7 +327,7 @@ export function AdminOrdersPage() {
                   <div className="mt-2 flex items-center justify-between text-sm">
                     <span className="text-xs text-[var(--gf-ink-muted)]">{order.lines.length} item(s)</span>
                     <span className="font-extrabold text-[var(--gf-brand-dark)] tabular-nums">
-                      {formatPKR(order.grandTotal)}
+                      {formatPKR(order.grandTotal ?? 0)}
                     </span>
                   </div>
                   {order.remarks && <p className="mt-1.5 text-xs text-[var(--gf-ink-muted)]">{order.remarks}</p>}
@@ -266,7 +336,7 @@ export function AdminOrdersPage() {
                     onClick={hapticTap}
                     className="tap-press mt-3 flex min-h-10 items-center justify-center rounded-xl border border-[var(--gf-brand-border)] bg-[var(--gf-brand-soft)] text-xs font-extrabold text-[var(--gf-brand-dark)]"
                   >
-                    View Order
+                    Manage Order
                   </Link>
                 </div>
               ))}
@@ -278,7 +348,7 @@ export function AdminOrdersPage() {
                 <thead className="border-b border-[var(--gf-border)] bg-[var(--gf-canvas)] text-xs font-extrabold text-[var(--gf-ink-muted)]">
                   <tr>
                     <th className="px-4 py-3 text-start">Order #</th>
-                    <th className="px-4 py-3 text-start">Booker</th>
+                    <th className="px-4 py-3 text-start">Customer &amp; Booker</th>
                     <th className="px-4 py-3 text-start">Items</th>
                     <th className="px-4 py-3 text-end">Total</th>
                     <th className="px-4 py-3 text-start">Status</th>
@@ -291,7 +361,9 @@ export function AdminOrdersPage() {
                       order.status === 'queued'
                         ? []
                         : (ALLOWED_STATUS_TRANSITIONS[order.status as ServerOrderStatus] ?? []).filter(
-                            (next) => next !== 'failed_delivery',
+                            (next) =>
+                              next !== 'failed_delivery' &&
+                              (next !== 'dispatched' || Boolean(order.dispatcherId)),
                           );
                     return (
                       <tr key={order.id} className="hover:bg-[var(--gf-canvas)]/60">
@@ -308,7 +380,10 @@ export function AdminOrdersPage() {
                           </p>
                         </td>
                         <td className="px-4 py-3">
-                          <p className="font-semibold text-[var(--gf-ink)]">{order.bookerName}</p>
+                          {order.customerName && (
+                            <p className="font-bold text-[var(--gf-ink)]">{order.customerName}</p>
+                          )}
+                          <p className="text-xs font-semibold text-[var(--gf-ink-muted)]">{order.bookerName}</p>
                           {order.dispatcherName && (
                             <p className="text-[11px] font-semibold text-[var(--gf-brand-dark)]">
                               Delivery: {order.dispatcherName}
@@ -322,7 +397,7 @@ export function AdminOrdersPage() {
                           {order.lines.reduce((sum, line) => sum + line.qty, 0)} units ({order.lines.length} items)
                         </td>
                         <td className="px-4 py-3 text-end font-extrabold text-[var(--gf-brand-dark)] tabular-nums">
-                          {formatPKR(order.grandTotal)}
+                          {formatPKR(order.grandTotal ?? 0)}
                         </td>
                         <td className="px-4 py-3">
                           <StatusPill status={order.status} />
@@ -334,14 +409,29 @@ export function AdminOrdersPage() {
                               onClick={hapticTap}
                               className="inline-flex min-h-9 items-center rounded-lg border border-[var(--gf-border)] px-2.5 text-xs font-bold text-[var(--gf-ink)] hover:bg-[var(--gf-canvas)]"
                             >
-                              View
+                              {order.status === 'confirmed' && !order.dispatcherId ? 'Assign' : 'View'}
                             </Link>
                             {transitions.map((next) => (
                               <button
                                 key={next}
                                 type="button"
                                 disabled={statusMutation.isPending}
-                                onClick={() => statusMutation.mutate({ id: order.id, status: next })}
+                                onClick={() => {
+                                  if (next === 'cancelled') {
+                                    setCancelReason('');
+                                    setCancelTarget({
+                                      id: order.id,
+                                      orderNo: order.orderNo ?? order.id.slice(0, 8),
+                                      version: order.version,
+                                    });
+                                  } else {
+                                    statusMutation.mutate({
+                                      id: order.id,
+                                      status: next,
+                                      expectedVersion: order.version,
+                                    });
+                                  }
+                                }}
                                 className={`min-h-9 rounded-lg px-2.5 text-xs font-bold disabled:opacity-60 ${
                                   next === 'cancelled'
                                     ? 'border border-red-200 text-red-700 hover:bg-red-50'
@@ -362,6 +452,57 @@ export function AdminOrdersPage() {
           </>
         )}
       </div>
+
+      <Sheet
+        open={Boolean(cancelTarget)}
+        onClose={() => {
+          setCancelTarget(null);
+          setCancelReason('');
+        }}
+        title={cancelTarget ? `Cancel ${cancelTarget.orderNo}` : 'Cancel Order'}
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-[var(--gf-ink-muted)]">
+            A reason is required to cancel an order. This will notify the booker and record in the audit log.
+          </p>
+          <textarea
+            rows={3}
+            maxLength={240}
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            placeholder="Reason for cancellation…"
+            className="w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] p-3 text-sm"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCancelTarget(null);
+                setCancelReason('');
+              }}
+              className="tap-press min-h-10 rounded-xl border border-[var(--gf-border)] px-4 text-xs font-bold"
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              disabled={statusMutation.isPending || !cancelReason.trim() || !cancelTarget}
+              onClick={() =>
+                cancelTarget &&
+                statusMutation.mutate({
+                  id: cancelTarget.id,
+                  status: 'cancelled',
+                  note: cancelReason.trim(),
+                  expectedVersion: cancelTarget.version,
+                })
+              }
+              className="tap-press min-h-10 rounded-xl bg-red-700 px-4 text-xs font-extrabold text-white disabled:opacity-50"
+            >
+              Confirm Cancel
+            </button>
+          </div>
+        </div>
+      </Sheet>
     </AdminLayout>
   );
 }

@@ -1,10 +1,20 @@
 import Dexie, { type Table } from 'dexie';
-import type { ItemDTO, OrderDTO, SettingsDTO, UserDTO } from '../../shared/contracts.ts';
+import type {
+  ItemDTO,
+  OrderDTO,
+  PaymentMethod,
+  ServerOrderStatus,
+  SettingsDTO,
+  UserDTO,
+} from '../../shared/contracts.ts';
 
 export type OutboxStatus = 'pending' | 'sending' | 'failed';
 
 export interface CreateOrderPayload {
   id: string;
+  customerName: string | null;
+  deliveryDate: string | null;
+  paymentMethod: PaymentMethod;
   remarks: string | null;
   deliveryAddress: string | null;
   contactPhone: string | null;
@@ -17,15 +27,33 @@ export interface CreateOrderPayload {
   }>;
 }
 
-export interface OutboxItem {
-  id: string; // client UUID, also the Idempotency-Key
-  type: 'CREATE_ORDER';
-  payload: CreateOrderPayload;
-  status: OutboxStatus;
-  attempts: number;
-  lastError?: string;
-  createdAt: number;
+export interface UpdateStatusPayload {
+  orderId: string;
+  status: ServerOrderStatus;
+  note?: string;
+  deliveryPhoto?: string | null;
+  expectedVersion?: number;
 }
+
+export type OutboxItem =
+  | {
+      id: string; // client UUID, also the Idempotency-Key
+      type: 'CREATE_ORDER';
+      payload: CreateOrderPayload;
+      status: OutboxStatus;
+      attempts: number;
+      lastError?: string;
+      createdAt: number;
+    }
+  | {
+      id: string;
+      type: 'UPDATE_STATUS';
+      payload: UpdateStatusPayload;
+      status: OutboxStatus;
+      attempts: number;
+      lastError?: string;
+      createdAt: number;
+    };
 
 export interface DraftLine {
   itemId: string;
@@ -36,11 +64,15 @@ export interface DraftLine {
 export interface DraftRecord {
   id: string; // 'current'
   lines: DraftLine[];
+  customerName?: string;
+  deliveryDate?: string;
+  paymentMethod?: PaymentMethod;
   remarks: string;
   deliveryAddress: string;
   contactPhone: string;
   deliveryNotes: string;
   editingOrderId?: string | null;
+  editingOrderVersion?: number | null;
   updatedAt: number;
 }
 

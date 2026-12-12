@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Download, RefreshCw, WifiOff } from 'lucide-react';
-import { formatPKR } from '../../../shared/contracts.ts';
+import { formatPKR, orderStatusLabel } from '../../../shared/contracts.ts';
 import { apiFetch } from '../../lib/api.ts';
 import { downloadCsv } from '../../lib/csv.ts';
 import { ADMIN_REPORT_META_KEY, db } from '../../lib/db.ts';
@@ -16,8 +16,10 @@ interface AdminReport {
     cancelledCount: number;
     grossSales: number;
     avgOrderValue: number;
+    deliverySuccessRate: number;
     dailyTrend: Array<{ date: string; orders: number; sales: number }>;
   };
+  statusCounts: Record<string, number>;
   itemWise: Array<{
     itemId: string;
     itemName: string;
@@ -34,6 +36,15 @@ interface AdminReport {
     deliveredCount: number;
     sales: number;
   }>;
+  dispatcherWise: Array<{
+    dispatcherId: string;
+    dispatcherName: string;
+    username: string;
+    assignedCount: number;
+    deliveredCount: number;
+    failedCount: number;
+    inTransitCount: number;
+  }>;
 }
 
 function defaultFromDate() {
@@ -48,7 +59,7 @@ function defaultToDate() {
 export function AdminReportsPage() {
   const [from, setFrom] = useState(defaultFromDate);
   const [to, setTo] = useState(defaultToDate);
-  const [tab, setTab] = useState<'sales' | 'items' | 'bookers'>('sales');
+  const [tab, setTab] = useState<'sales' | 'items' | 'bookers' | 'dispatchers'>('sales');
   const [usingCache, setUsingCache] = useState(false);
   const pushToast = useToastStore((s) => s.push);
 
@@ -91,21 +102,38 @@ export function AdminReportsPage() {
         ['Item', 'Item Code', 'Pack', 'Qty', 'Revenue (PKR)'],
         data.itemWise.map((row) => [row.itemName, row.sku, row.packLabel, row.qty, row.revenue]),
       );
-    } else {
+    } else if (tab === 'bookers') {
       downloadCsv(
         `instabook-booker-wise-${stamp}.csv`,
         ['Booker', 'Username', 'Orders', 'Delivered', 'Sales (PKR)'],
         data.bookerWise.map((row) => [row.bookerName, row.username, row.orderCount, row.deliveredCount, row.sales]),
       );
+    } else {
+      downloadCsv(
+        `instabook-dispatcher-wise-${stamp}.csv`,
+        ['Dispatcher', 'Username', 'Assigned', 'Delivered', 'Failed', 'In Transit'],
+        data.dispatcherWise.map((row) => [
+          row.dispatcherName,
+          row.username,
+          row.assignedCount,
+          row.deliveredCount,
+          row.failedCount,
+          row.inTransitCount,
+        ]),
+      );
     }
-    pushToast(`${tab === 'sales' ? 'Daily sales' : tab === 'items' ? 'Item' : 'Booker'} report downloaded`, 'success');
+    pushToast(
+      `${tab === 'sales' ? 'Daily sales' : tab === 'items' ? 'Item' : tab === 'bookers' ? 'Booker' : 'Dispatcher'} report downloaded`,
+      'success',
+    );
   };
 
   const canExport =
     Boolean(data) &&
     ((tab === 'sales' && data!.salesSummary.dailyTrend.length > 0) ||
       (tab === 'items' && data!.itemWise.length > 0) ||
-      (tab === 'bookers' && data!.bookerWise.length > 0));
+      (tab === 'bookers' && data!.bookerWise.length > 0) ||
+      (tab === 'dispatchers' && data!.dispatcherWise.length > 0));
 
   return (
     <AdminLayout>
@@ -169,7 +197,7 @@ export function AdminReportsPage() {
 
         {data && (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               <div className="card-surface rounded-2xl p-4">
                 <p className="text-xs font-semibold text-[var(--gf-ink-muted)]">Gross Sales</p>
                 <p className="type-display mt-1 text-lg font-extrabold text-[var(--gf-brand-dark)] tabular-nums">
@@ -187,6 +215,12 @@ export function AdminReportsPage() {
                 </p>
               </div>
               <div className="card-surface rounded-2xl p-4">
+                <p className="text-xs font-semibold text-[var(--gf-ink-muted)]">Delivery Success</p>
+                <p className="type-display mt-1 text-lg font-extrabold text-[var(--gf-brand-dark)] tabular-nums">
+                  {data.salesSummary.deliverySuccessRate ?? 0}%
+                </p>
+              </div>
+              <div className="card-surface rounded-2xl p-4">
                 <p className="text-xs font-semibold text-[var(--gf-ink-muted)]">Cancelled</p>
                 <p className="type-display mt-1 text-lg font-extrabold text-red-700 tabular-nums">
                   {data.salesSummary.cancelledCount}
@@ -194,12 +228,29 @@ export function AdminReportsPage() {
               </div>
             </div>
 
-            <div className="flex gap-2">
+            {data.statusCounts && (
+              <div className="card-surface rounded-2xl p-4">
+                <p className="mb-2 text-xs font-extrabold text-[var(--gf-ink-muted)]">Orders by Status</p>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                  {Object.entries(data.statusCounts).map(([status, count]) => (
+                    <div key={status} className="rounded-xl bg-[var(--gf-canvas)] px-3 py-2">
+                      <p className="text-[11px] font-semibold text-[var(--gf-ink-muted)]">
+                        {orderStatusLabel(status)}
+                      </p>
+                      <p className="text-sm font-extrabold text-[var(--gf-ink)] tabular-nums">{count}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
               {(
                 [
                   ['sales', 'Sales Trend'],
                   ['items', 'By Item'],
                   ['bookers', 'By Booker'],
+                  ['dispatchers', 'By Dispatcher'],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -329,6 +380,63 @@ export function AdminReportsPage() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+
+            {tab === 'dispatchers' && (
+              <div className="overflow-hidden rounded-2xl border border-[var(--gf-border)] bg-white">
+                {data.dispatcherWise.length === 0 ? (
+                  <p className="p-4 text-xs text-[var(--gf-ink-muted)]">No dispatched deliveries in this period.</p>
+                ) : (
+                  <>
+                    <div className="divide-y divide-[var(--gf-surface-muted)] sm:hidden">
+                      {data.dispatcherWise.map((row) => (
+                        <div key={row.dispatcherId} className="flex items-center justify-between p-4">
+                          <div>
+                            <p className="text-sm font-bold">{row.dispatcherName}</p>
+                            <p className="text-xs text-[var(--gf-ink-muted)]">
+                              {row.assignedCount} assigned · {row.deliveredCount} delivered · {row.failedCount} failed
+                            </p>
+                          </div>
+                          <span className="font-extrabold text-[var(--gf-brand-dark)] tabular-nums">
+                            {row.inTransitCount} active
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <table className="hidden w-full text-start text-sm sm:table">
+                      <thead className="border-b border-[var(--gf-border)] bg-[var(--gf-canvas)] text-xs font-extrabold text-[var(--gf-ink-muted)]">
+                        <tr>
+                          <th className="px-4 py-3 text-start">Dispatcher</th>
+                          <th className="px-4 py-3 text-end">Assigned</th>
+                          <th className="px-4 py-3 text-end">Delivered</th>
+                          <th className="px-4 py-3 text-end">Failed</th>
+                          <th className="px-4 py-3 text-end">In Transit</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--gf-surface-muted)]">
+                        {data.dispatcherWise.map((row) => (
+                          <tr key={row.dispatcherId}>
+                            <td className="px-4 py-3 font-bold">
+                              {row.dispatcherName}{' '}
+                              <span className="font-mono-code text-xs font-normal text-[var(--gf-ink-muted)]">
+                                @{row.username}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-end font-bold tabular-nums">{row.assignedCount}</td>
+                            <td className="px-4 py-3 text-end font-bold text-emerald-700 tabular-nums">
+                              {row.deliveredCount}
+                            </td>
+                            <td className="px-4 py-3 text-end font-bold text-red-700 tabular-nums">
+                              {row.failedCount}
+                            </td>
+                            <td className="px-4 py-3 text-end tabular-nums">{row.inTransitCount}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
               </div>
             )}
           </>

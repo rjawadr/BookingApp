@@ -1,4 +1,12 @@
-import { roundMoney, type ItemDTO, type OrderDTO, type OrderLineDTO, type UserDTO } from '../../shared/contracts.ts';
+import {
+  roundMoney,
+  type ItemDTO,
+  type OrderDTO,
+  type OrderLineDTO,
+  type PaymentMethod,
+  type ServerOrderStatus,
+  type UserDTO,
+} from '../../shared/contracts.ts';
 import { db, type DraftLine, type OutboxItem } from './db.ts';
 import { flushOutbox, type FlushResult } from './flush.ts';
 import { uuid } from './uuid.ts';
@@ -21,6 +29,9 @@ export async function enqueueOrder(params: {
   user: UserDTO;
   lines: DraftLine[];
   catalogMap: Map<string, ItemDTO>;
+  customerName?: string;
+  deliveryDate?: string;
+  paymentMethod?: PaymentMethod;
   remarks: string;
   deliveryAddress?: string;
   contactPhone?: string;
@@ -28,8 +39,12 @@ export async function enqueueOrder(params: {
 }): Promise<string> {
   const id = uuid();
   const nowIso = new Date().toISOString();
+  const paymentMethod: PaymentMethod = params.paymentMethod ?? 'cash_on_delivery';
+  const deliveryDateIso = params.deliveryDate?.trim()
+    ? new Date(`${params.deliveryDate.trim()}T12:00:00.000Z`).toISOString()
+    : null;
 
-  const orderLines: OrderLineDTO[] = params.lines.map((line) => {
+  const orderLines: Array<OrderLineDTO & { rate: number; lineTotal: number }> = params.lines.map((line) => {
     const item = params.catalogMap.get(line.itemId);
     const rate = roundMoney(line.rate);
     const lineTotal = roundMoney(line.qty * rate);
@@ -51,6 +66,9 @@ export async function enqueueOrder(params: {
     type: 'CREATE_ORDER',
     payload: {
       id,
+      customerName: params.customerName?.trim() ? params.customerName.trim() : null,
+      deliveryDate: deliveryDateIso,
+      paymentMethod,
       remarks: params.remarks.trim() ? params.remarks.trim() : null,
       deliveryAddress: params.deliveryAddress?.trim() ? params.deliveryAddress.trim() : null,
       contactPhone: params.contactPhone?.trim() ? params.contactPhone.trim() : null,
@@ -71,6 +89,10 @@ export async function enqueueOrder(params: {
     status: 'queued',
     subtotal,
     grandTotal: subtotal,
+    customerName: outboxItem.payload.customerName,
+    deliveryDate: outboxItem.payload.deliveryDate,
+    paymentMethod,
+    codAmount: paymentMethod === 'cash_on_delivery' ? subtotal : null,
     remarks: outboxItem.payload.remarks,
     deliveryAddress: outboxItem.payload.deliveryAddress,
     contactPhone: outboxItem.payload.contactPhone,
@@ -84,6 +106,66 @@ export async function enqueueOrder(params: {
     await db.outbox.add(outboxItem);
     await db.orders.put(localOrder);
     await db.drafts.delete('current');
+  });
+
+  void requestBackgroundSync();
+  if (typeof navigator === 'undefined' || navigator.onLine) {
+    void flushOutbox();
+  }
+  return id;
+}
+
+export async function enqueueStatusUpdate(params: {
+  orderId: string;
+  status: ServerOrderStatus;
+  note?: string;
+  deliveryPhoto?: string | null;
+  expectedVersion?: number;
+  actor?: UserDTO;
+}): Promise<string> {
+  const id = uuid();
+  const outboxItem: OutboxItem = {
+    id,
+    type: 'UPDATE_STATUS',
+    payload: {
+      orderId: params.orderId,
+      status: params.status,
+      note: params.note,
+      deliveryPhoto: params.deliveryPhoto ?? null,
+      expectedVersion: params.expectedVersion,
+    },
+    status: 'pending',
+    attempts: 0,
+    createdAt: Date.now(),
+  };
+
+  await db.transaction('rw', db.outbox, db.orders, async () => {
+    await db.outbox.add(outboxItem);
+    const existing = await db.orders.get(params.orderId);
+    if (existing) {
+      await db.orders.put({
+        ...existing,
+        status: params.status,
+        ...(params.status === 'failed_delivery' ? { failedReason: params.note ?? existing.failedReason } : {}),
+        ...(params.status === 'cancelled' ? { cancelReason: params.note ?? existing.cancelReason } : {}),
+        ...(params.status === 'delivered'
+          ? { codAmount: null, deliveryPhoto: params.deliveryPhoto ?? existing.deliveryPhoto }
+          : {}),
+        statusEvents: [
+          ...(existing.statusEvents ?? []),
+          {
+            id,
+            fromStatus: existing.status,
+            status: params.status,
+            actorId: params.actor?.id ?? existing.dispatcherId ?? existing.bookerId,
+            actorName: params.actor?.name,
+            note: params.note ?? null,
+            photoData: params.deliveryPhoto ?? null,
+            at: new Date().toISOString(),
+          },
+        ],
+      });
+    }
   });
 
   void requestBackgroundSync();

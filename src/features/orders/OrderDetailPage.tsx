@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, Pencil, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Pencil, RotateCcw, X } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatPKR, type OrderDTO } from '../../../shared/contracts.ts';
-import { apiFetch } from '../../lib/api.ts';
+import { apiFetch, ApiError } from '../../lib/api.ts';
 import { db } from '../../lib/db.ts';
 import { hapticSuccess, hapticTap } from '../../lib/haptics.ts';
 import { AppShell } from '../../ui/AppShell.tsx';
@@ -17,9 +18,12 @@ import { repeatOrderToCart } from './useOrders.ts';
 export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
   const user = useAuthStore((s) => s.user)!;
   const startEdit = useCartStore((s) => s.startEdit);
+  const [showCancel, setShowCancel] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
   const local = useLiveQuery(async () => {
     if (!id) return null;
@@ -46,6 +50,31 @@ export function OrderDetailPage() {
     order!.bookerId === user.id &&
     order!.status === 'submitted' &&
     !isFailed;
+  const canCancel = canEdit;
+
+  const cancelMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<{ order: OrderDTO }>(`/orders/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: 'cancelled',
+          note: cancelReason.trim(),
+          expectedVersion: order?.version,
+        }),
+      }),
+    onSuccess: async (res) => {
+      await db.orders.put(res.order);
+      queryClient.setQueryData(['order', id], res.order);
+      void queryClient.invalidateQueries({ queryKey: ['orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      setShowCancel(false);
+      setCancelReason('');
+      pushToast('Order cancelled', 'success');
+    },
+    onError: (err) => {
+      pushToast(err instanceof ApiError ? err.message : 'Could not cancel the order', 'error');
+    },
+  });
 
   const handleRepeat = async () => {
     if (!order) return;
@@ -91,6 +120,12 @@ export function OrderDetailPage() {
                 <StatusPill status={order.status} failed={isFailed} />
               </div>
 
+              {(order.cancelReason || order.failedReason) && (
+                <div className="mt-3 rounded-2xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-900">
+                  {order.cancelReason ? `Cancelled: ${order.cancelReason}` : `Delivery failed: ${order.failedReason}`}
+                </div>
+              )}
+
               {order.remarks && (
                 <p className="mt-3 rounded-2xl bg-[var(--gf-canvas)] p-3 text-xs text-[var(--gf-ink)]">
                   <span className="font-bold">Remarks: </span>
@@ -98,9 +133,23 @@ export function OrderDetailPage() {
                 </p>
               )}
 
-              {(order.deliveryAddress || order.contactPhone || order.deliveryNotes) && (
+              {(order.customerName ||
+                order.deliveryDate ||
+                order.paymentMethod ||
+                order.deliveryAddress ||
+                order.contactPhone ||
+                order.deliveryNotes) && (
                 <div className="mt-3 space-y-1 rounded-2xl bg-[var(--gf-canvas)] p-3 text-xs">
-                  <p className="font-bold text-[var(--gf-ink)]">Delivery details</p>
+                  <p className="font-bold text-[var(--gf-ink)]">Customer &amp; Delivery</p>
+                  {order.customerName && <p className="text-[var(--gf-ink-muted)]">Customer: {order.customerName}</p>}
+                  {order.deliveryDate && (
+                    <p className="text-[var(--gf-ink-muted)]">Delivery date: {order.deliveryDate.slice(0, 10)}</p>
+                  )}
+                  {order.paymentMethod && (
+                    <p className="text-[var(--gf-ink-muted)]">
+                      Payment: {order.paymentMethod === 'prepaid' ? 'Prepaid / Account' : 'Cash on Delivery'}
+                    </p>
+                  )}
                   {order.deliveryAddress && (
                     <p className="text-[var(--gf-ink-muted)]">Address: {order.deliveryAddress}</p>
                   )}
@@ -119,12 +168,14 @@ export function OrderDetailPage() {
                     <div>
                       <p className="text-sm font-bold text-[var(--gf-ink)]">{l.itemName}</p>
                       <p className="text-xs text-[var(--gf-ink-muted)] tabular-nums">
-                        {l.qty} × {formatPKR(l.rate)}
-                        {l.rate !== l.listPrice ? ` (list price ${formatPKR(l.listPrice)})` : ''}
+                        {l.qty} × {formatPKR(l.rate ?? 0)}
+                        {l.rate !== undefined && l.listPrice !== undefined && l.rate !== l.listPrice
+                          ? ` (list price ${formatPKR(l.listPrice)})`
+                          : ''}
                       </p>
                     </div>
                     <p className="text-sm font-extrabold text-[var(--gf-ink)] tabular-nums">
-                      {formatPKR(l.lineTotal)}
+                      {formatPKR(l.lineTotal ?? 0)}
                     </p>
                   </div>
                 ))}
@@ -133,7 +184,7 @@ export function OrderDetailPage() {
               <div className="mt-3 flex items-center justify-between border-t border-[var(--gf-border)] pt-3.5">
                 <span className="text-sm font-bold text-[var(--gf-ink-muted)]">Grand Total</span>
                 <span className="type-display text-xl font-extrabold text-[var(--gf-brand-dark)] tabular-nums">
-                  {formatPKR(order.grandTotal)}
+                  {formatPKR(order.grandTotal ?? 0)}
                 </span>
               </div>
 
@@ -162,6 +213,60 @@ export function OrderDetailPage() {
                   </button>
                 )}
               </div>
+
+              {canCancel && (
+                <div className="mt-3 border-t border-[var(--gf-surface-muted)] pt-3">
+                  {showCancel ? (
+                    <div className="space-y-2 rounded-2xl border border-red-200 bg-red-50/70 p-3">
+                      <label htmlFor="booker-cancel-reason" className="block text-xs font-bold text-red-900">
+                        Reason for cancellation
+                      </label>
+                      <input
+                        id="booker-cancel-reason"
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        maxLength={240}
+                        placeholder="e.g. Customer changed quantity"
+                        className="min-h-10 w-full rounded-xl border border-red-300 bg-white px-3 text-sm"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={cancelMutation.isPending || !cancelReason.trim() || !online}
+                          onClick={() => cancelMutation.mutate()}
+                          className="tap-press inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-red-700 px-4 text-xs font-extrabold text-white disabled:opacity-50"
+                        >
+                          <X className="h-4 w-4" />
+                          Confirm Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCancel(false);
+                            setCancelReason('');
+                          }}
+                          className="tap-press inline-flex min-h-10 items-center rounded-xl border border-[var(--gf-border)] bg-white px-3 text-xs font-bold"
+                        >
+                          Back
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!online}
+                      onClick={() => {
+                        hapticTap();
+                        setShowCancel(true);
+                      }}
+                      className="tap-press inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 text-xs font-extrabold text-red-800 disabled:opacity-50"
+                    >
+                      <X className="h-4 w-4" />
+                      {online ? 'Cancel Submitted Order' : 'Connect to Cancel'}
+                    </button>
+                  )}
+                </div>
+              )}
             </section>
 
             {order.statusEvents && <OrderTimeline events={order.statusEvents} />}

@@ -78,8 +78,8 @@ export function setRefreshCookie(res: Response, req: Request, token: string, exp
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   res.cookie(REFRESH_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: 'strict',
-    secure: process.env.NODE_ENV === 'production' && isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps,
     path: '/api/auth',
     expires: expiresAt,
   });
@@ -89,8 +89,8 @@ export function clearRefreshCookie(res: Response, req: Request) {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   res.clearCookie(REFRESH_COOKIE_NAME, {
     httpOnly: true,
-    sameSite: 'strict',
-    secure: process.env.NODE_ENV === 'production' && isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps,
     path: '/api/auth',
   });
 }

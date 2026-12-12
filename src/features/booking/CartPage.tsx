@@ -11,6 +11,9 @@ export function CartPage() {
   const { data } = useCatalog();
   const {
     lines,
+    customerName,
+    deliveryDate,
+    paymentMethod,
     remarks,
     deliveryAddress,
     contactPhone,
@@ -19,6 +22,9 @@ export function CartPage() {
     setQty,
     setRate,
     removeLine,
+    setCustomerName,
+    setDeliveryDate,
+    setPaymentMethod,
     setRemarks,
     setDeliveryAddress,
     setContactPhone,
@@ -252,6 +258,62 @@ export function CartPage() {
             </div>
 
             <div className="card-surface space-y-3 rounded-2xl p-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="customer-name" className="mb-1.5 block text-xs font-bold text-[var(--gf-ink)]">
+                    Customer / Shop Name
+                  </label>
+                  <input
+                    id="customer-name"
+                    maxLength={120}
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="e.g. Al-Madina Mart"
+                    className="min-h-11 w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3 text-sm text-[var(--gf-ink)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="delivery-date" className="mb-1.5 block text-xs font-bold text-[var(--gf-ink)]">
+                    Requested Delivery Date
+                  </label>
+                  <input
+                    id="delivery-date"
+                    type="date"
+                    value={deliveryDate}
+                    onChange={(e) => setDeliveryDate(e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3 text-sm text-[var(--gf-ink)]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <span className="mb-1.5 block text-xs font-bold text-[var(--gf-ink)]">Payment Method</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ['cash_on_delivery', 'Cash on Delivery'],
+                      ['prepaid', 'Prepaid / Account'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => {
+                        hapticTap();
+                        setPaymentMethod(val);
+                      }}
+                      className={`tap-press min-h-11 rounded-xl border px-3 text-xs font-extrabold ${
+                        paymentMethod === val
+                          ? 'border-[var(--gf-brand)] bg-[var(--gf-brand-soft)] text-[var(--gf-brand-dark)]'
+                          : 'border-[var(--gf-border)] bg-[var(--gf-canvas)] text-[var(--gf-ink-muted)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <label htmlFor="remarks" className="mb-1.5 block text-xs font-bold text-[var(--gf-ink)]">
                   Shop / Route Remarks (optional)
