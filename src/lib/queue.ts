@@ -22,6 +22,9 @@ export async function enqueueOrder(params: {
   lines: DraftLine[];
   catalogMap: Map<string, ItemDTO>;
   remarks: string;
+  deliveryAddress?: string;
+  contactPhone?: string;
+  deliveryNotes?: string;
 }): Promise<string> {
   const id = uuid();
   const nowIso = new Date().toISOString();
@@ -49,6 +52,9 @@ export async function enqueueOrder(params: {
     payload: {
       id,
       remarks: params.remarks.trim() ? params.remarks.trim() : null,
+      deliveryAddress: params.deliveryAddress?.trim() ? params.deliveryAddress.trim() : null,
+      contactPhone: params.contactPhone?.trim() ? params.contactPhone.trim() : null,
+      deliveryNotes: params.deliveryNotes?.trim() ? params.deliveryNotes.trim() : null,
       clientCreatedAt: nowIso,
       lines: orderLines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate })),
     },
@@ -66,6 +72,9 @@ export async function enqueueOrder(params: {
     subtotal,
     grandTotal: subtotal,
     remarks: outboxItem.payload.remarks,
+    deliveryAddress: outboxItem.payload.deliveryAddress,
+    contactPhone: outboxItem.payload.contactPhone,
+    deliveryNotes: outboxItem.payload.deliveryNotes,
     clientCreatedAt: nowIso,
     syncedAt: null,
     lines: orderLines,

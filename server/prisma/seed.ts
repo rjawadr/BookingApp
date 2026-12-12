@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma.ts';
 async function main() {
   const adminHash = await hashPassword('admin123');
   const bookerHash = await hashPassword('booker123');
+  const dispatcherHash = await hashPassword('dispatch123');
 
   const admin = await prisma.user.upsert({
     where: { username: 'admin' },
@@ -38,6 +39,18 @@ async function main() {
       passwordHash: bookerHash,
       name: 'Bilal Khan',
       role: 'booker',
+      active: true,
+    },
+  });
+
+  const usman = await prisma.user.upsert({
+    where: { username: 'usman.dispatch' },
+    update: {},
+    create: {
+      username: 'usman.dispatch',
+      passwordHash: dispatcherHash,
+      name: 'Usman Tariq',
+      role: 'dispatcher',
       active: true,
     },
   });
@@ -109,6 +122,7 @@ async function main() {
         id: '11111111-1111-4111-8111-111111111111',
         orderNo: `GF-${ymd}-001`,
         bookerId: ali.id,
+        dispatcherId: usman.id,
         status: 'confirmed',
         subtotal: total,
         grandTotal: total,
@@ -125,7 +139,9 @@ async function main() {
     });
   }
 
-  console.log('Seeded users (admin/admin123, ali.raza/booker123, bilal.khan/booker123) and catalog.');
+  console.log(
+    'Seeded users (admin/admin123, ali.raza/booker123, bilal.khan/booker123, usman.dispatch/dispatch123) and catalog.',
+  );
 }
 
 main()

@@ -6,6 +6,9 @@ export type OutboxStatus = 'pending' | 'sending' | 'failed';
 export interface CreateOrderPayload {
   id: string;
   remarks: string | null;
+  deliveryAddress: string | null;
+  contactPhone: string | null;
+  deliveryNotes: string | null;
   clientCreatedAt: string;
   lines: Array<{
     itemId: string;
@@ -34,6 +37,10 @@ export interface DraftRecord {
   id: string; // 'current'
   lines: DraftLine[];
   remarks: string;
+  deliveryAddress: string;
+  contactPhone: string;
+  deliveryNotes: string;
+  editingOrderId?: string | null;
   updatedAt: number;
 }
 

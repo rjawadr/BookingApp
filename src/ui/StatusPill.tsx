@@ -7,6 +7,7 @@ const STATUS_STYLES: Record<string, { label: string; cls: string }> = {
   confirmed: { label: 'Confirmed', cls: 'bg-sky-100 text-sky-900 border-sky-300' },
   dispatched: { label: 'Dispatched', cls: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
   delivered: { label: 'Delivered', cls: 'bg-[#079458] text-white border-[#057746]' },
+  failed_delivery: { label: 'Failed delivery', cls: 'bg-red-100 text-red-900 border-red-300' },
   cancelled: { label: 'Cancelled', cls: 'bg-stone-200 text-stone-800 border-stone-300' },
 };
 

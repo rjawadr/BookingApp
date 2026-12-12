@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import {
   ALLOWED_STATUS_TRANSITIONS,
   formatPKR,
+  orderStatusLabel,
   SERVER_ORDER_STATUSES,
   type OrderDTO,
   type ServerOrderStatus,
@@ -23,6 +24,7 @@ const ACTION_LABEL: Record<ServerOrderStatus, string> = {
   confirmed: 'Confirm',
   dispatched: 'Dispatch',
   delivered: 'Deliver',
+  failed_delivery: 'Failed',
   cancelled: 'Cancel',
 };
 
@@ -195,7 +197,7 @@ export function AdminOrdersPage() {
                     : 'border border-[var(--gf-border)] bg-white text-[var(--gf-ink-muted)]'
                 }`}
               >
-                <span>{status || 'All'}</span>
+                <span>{status ? orderStatusLabel(status) : 'All'}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
                     statusFilter === status ? 'bg-white/20 text-white' : 'bg-[var(--gf-canvas)] text-[var(--gf-ink)]'
@@ -241,6 +243,11 @@ export function AdminOrdersPage() {
                         {order.orderNo ?? order.id}
                       </Link>
                       <p className="text-xs font-semibold text-[var(--gf-ink)]">{order.bookerName}</p>
+                      {order.dispatcherName && (
+                        <p className="text-[11px] font-semibold text-[var(--gf-brand-dark)]">
+                          Delivery: {order.dispatcherName}
+                        </p>
+                      )}
                       <p className="text-[11px] text-[var(--gf-ink-muted)]">
                         {formatLocalDateTime(order.clientCreatedAt)}
                       </p>
@@ -283,7 +290,9 @@ export function AdminOrdersPage() {
                     const transitions =
                       order.status === 'queued'
                         ? []
-                        : ALLOWED_STATUS_TRANSITIONS[order.status as ServerOrderStatus] ?? [];
+                        : (ALLOWED_STATUS_TRANSITIONS[order.status as ServerOrderStatus] ?? []).filter(
+                            (next) => next !== 'failed_delivery',
+                          );
                     return (
                       <tr key={order.id} className="hover:bg-[var(--gf-canvas)]/60">
                         <td className="px-4 py-3">
@@ -300,6 +309,11 @@ export function AdminOrdersPage() {
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-semibold text-[var(--gf-ink)]">{order.bookerName}</p>
+                          {order.dispatcherName && (
+                            <p className="text-[11px] font-semibold text-[var(--gf-brand-dark)]">
+                              Delivery: {order.dispatcherName}
+                            </p>
+                          )}
                           {order.remarks && (
                             <p className="max-w-xs truncate text-xs text-[var(--gf-ink-muted)]">{order.remarks}</p>
                           )}

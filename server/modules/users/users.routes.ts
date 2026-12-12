@@ -96,7 +96,7 @@ usersRouter.patch('/:id', async (req, res) => {
     return;
   }
 
-  if (id === req.user!.id && (parsed.data.active === false || parsed.data.role === 'booker')) {
+  if (id === req.user!.id && (parsed.data.active === false || (parsed.data.role !== undefined && parsed.data.role !== 'admin'))) {
     res.status(400).json({ error: 'You cannot deactivate or demote your own admin account' });
     return;
   }

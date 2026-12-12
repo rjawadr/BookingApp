@@ -10,7 +10,15 @@ import { useToastStore } from '../../ui/Toast.tsx';
 import { useAuthStore } from '../auth/auth.store.ts';
 import { repeatOrderToCart, useLocalOrders, useOrdersSync, type OrderWithOutbox } from './useOrders.ts';
 
-type FilterTab = 'all' | 'queued' | 'submitted' | 'confirmed' | 'dispatched' | 'delivered';
+type FilterTab =
+  | 'all'
+  | 'queued'
+  | 'submitted'
+  | 'confirmed'
+  | 'dispatched'
+  | 'delivered'
+  | 'failed_delivery'
+  | 'cancelled';
 
 export function OrdersPage() {
   const user = useAuthStore((s) => s.user)!;
@@ -74,6 +82,8 @@ export function OrdersPage() {
     { id: 'confirmed', label: 'Confirmed' },
     { id: 'dispatched', label: 'Dispatched' },
     { id: 'delivered', label: 'Delivered' },
+    { id: 'failed_delivery', label: 'Failed Delivery' },
+    { id: 'cancelled', label: 'Cancelled' },
   ];
 
   return (

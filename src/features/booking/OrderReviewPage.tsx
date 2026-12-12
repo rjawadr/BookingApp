@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Wifi, WifiOff } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { formatPKR, isRateWithinLimit, roundMoney } from '../../../shared/contracts.ts';
+import { formatPKR, isRateWithinLimit, roundMoney, type OrderDTO } from '../../../shared/contracts.ts';
+import { apiFetch, ApiError } from '../../lib/api.ts';
+import { db } from '../../lib/db.ts';
 import { hapticSuccess, hapticTap } from '../../lib/haptics.ts';
 import { enqueueOrder } from '../../lib/queue.ts';
 import { AppShell } from '../../ui/AppShell.tsx';
@@ -12,7 +14,15 @@ import { useCartStore } from './cart.store.ts';
 export function OrderReviewPage() {
   const user = useAuthStore((s) => s.user)!;
   const { data } = useCatalog();
-  const { lines, remarks, resetMemory } = useCartStore();
+  const {
+    lines,
+    remarks,
+    deliveryAddress,
+    contactPhone,
+    deliveryNotes,
+    editingOrderId,
+    resetMemory,
+  } = useCartStore();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -45,17 +55,45 @@ export function OrderReviewPage() {
     setError(null);
     setSubmitting(true);
     try {
+      if (editingOrderId) {
+        const res = await apiFetch<{ order: OrderDTO }>(`/orders/${editingOrderId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            remarks: remarks.trim() || null,
+            deliveryAddress: deliveryAddress.trim() || null,
+            contactPhone: contactPhone.trim() || null,
+            deliveryNotes: deliveryNotes.trim() || null,
+            lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate })),
+          }),
+        });
+        await db.orders.put(res.order);
+        await db.drafts.delete('current');
+        hapticSuccess();
+        resetMemory();
+        navigate(`/orders/${editingOrderId}`, { replace: true });
+        return;
+      }
+
       const orderId = await enqueueOrder({
         user,
         lines,
         catalogMap: itemMap,
         remarks,
+        deliveryAddress,
+        contactPhone,
+        deliveryNotes,
       });
       hapticSuccess();
       resetMemory();
       navigate(`/book/done/${orderId}`, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the order on this phone. Please try again.');
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Could not save the order on this phone. Please try again.';
+      setError(message);
       setSubmitting(false);
     }
   };
@@ -132,6 +170,17 @@ export function OrderReviewPage() {
             </div>
           )}
 
+          {(deliveryAddress.trim() || contactPhone.trim() || deliveryNotes.trim()) && (
+            <div className="mt-3 space-y-1 rounded-2xl bg-[var(--gf-canvas)] p-3 text-xs">
+              <p className="font-bold text-[var(--gf-ink)]">Delivery details</p>
+              {deliveryAddress.trim() && (
+                <p className="text-[var(--gf-ink-muted)]">Address: {deliveryAddress}</p>
+              )}
+              {contactPhone.trim() && <p className="text-[var(--gf-ink-muted)]">Phone: {contactPhone}</p>}
+              {deliveryNotes.trim() && <p className="text-[var(--gf-ink-muted)]">Notes: {deliveryNotes}</p>}
+            </div>
+          )}
+
           <div className="mt-4 flex items-center justify-between border-t border-[var(--gf-border)] pt-3.5">
             <span className="text-sm font-bold text-[var(--gf-ink-muted)]">Grand Total</span>
             <span className="type-display text-2xl font-extrabold text-[var(--gf-brand-dark)] tabular-nums">
@@ -153,7 +202,15 @@ export function OrderReviewPage() {
           className="tap-press flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--gf-brand)] px-5 text-base font-extrabold text-white shadow-md hover:bg-[var(--gf-brand-dark)] disabled:opacity-50"
         >
           <CheckCircle2 className="h-5 w-5" />
-          <span>{submitting ? 'Sending Order…' : 'Confirm & Send Order'}</span>
+          <span>
+            {submitting
+              ? editingOrderId
+                ? 'Saving Changes…'
+                : 'Sending Order…'
+              : editingOrderId
+                ? 'Save Changes'
+                : 'Confirm & Send Order'}
+          </span>
         </button>
       </div>
     </AppShell>

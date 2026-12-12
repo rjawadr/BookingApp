@@ -34,6 +34,8 @@ function text(value: unknown): string | null {
 export function humanizeAuditAction(action: string): string {
   const labels: Record<string, string> = {
     ORDER_STATUS_CHANGED: 'Order status changed',
+    ORDER_UPDATED: 'Order updated',
+    ORDER_DISPATCHER_ASSIGNED: 'Dispatcher assigned',
     DEVICES_REVOKED: 'Phones signed out',
     USER_CREATED: 'Account created',
     USER_UPDATED: 'Account updated',
@@ -69,6 +71,10 @@ function titleCase(value: string): string {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 }
 
+function statusLabel(value: string): string {
+  return value.split('_').filter(Boolean).map(titleCase).join(' ');
+}
+
 function changeSummary(change: AuditChange): string {
   if (change.before !== null) {
     return `${change.label}: ${change.before} → ${change.after ?? '—'}`;
@@ -86,7 +92,20 @@ export function summarizeAudit(action: string, diff: unknown): string {
       const from = text(data.from);
       const to = text(data.to);
       const note = text(data.note);
-      return [from && to ? `${titleCase(from)} → ${titleCase(to)}` : '', note].filter(Boolean).join(' · ');
+      return [from && to ? `${statusLabel(from)} → ${statusLabel(to)}` : '', note].filter(Boolean).join(' · ');
+    }
+    case 'ORDER_DISPATCHER_ASSIGNED': {
+      const after = asDict(data.after);
+      const name = after ? text(after.dispatcherName) : null;
+      return name ? `Assigned to ${name}` : 'Dispatcher removed';
+    }
+    case 'ORDER_UPDATED': {
+      const before = asDict(data.before);
+      const after = asDict(data.after);
+      if (!before || !after) return '';
+      return objectChanges(before, after, ['remarks', 'deliveryAddress', 'contactPhone', 'deliveryNotes', 'codAmount'])
+        .map(changeSummary)
+        .join(' · ');
     }
     case 'DEVICES_REVOKED':
       return `${text(data.revokedCount) ?? '0'} phone(s) signed out`;
@@ -144,6 +163,13 @@ const FIELD_LABELS: Record<string, string> = {
   rateLimitDelta: 'Rate limit',
   orderPrefix: 'Order prefix',
   cutoffTime: 'Cutoff',
+  remarks: 'Remarks',
+  deliveryAddress: 'Delivery address',
+  contactPhone: 'Phone',
+  deliveryNotes: 'Delivery notes',
+  codAmount: 'Cash to collect',
+  grandTotal: 'Grand total',
+  dispatcherName: 'Dispatcher',
 };
 
 const ACTION_FIELDS: Record<string, string[]> = {
@@ -152,6 +178,7 @@ const ACTION_FIELDS: Record<string, string[]> = {
   ITEM_CREATED: ['name', 'sku', 'barcode', 'packLabel', 'listPrice', 'active'],
   ITEM_UPDATED: ['name', 'sku', 'barcode', 'packLabel', 'listPrice', 'active'],
   SETTINGS_UPDATED: ['rateLimitDelta', 'orderPrefix', 'cutoffTime'],
+  ORDER_UPDATED: ['remarks', 'deliveryAddress', 'contactPhone', 'deliveryNotes', 'codAmount', 'grandTotal'],
 };
 
 function fieldLabel(key: string): string {
@@ -168,6 +195,7 @@ function formatFieldValue(key: string, value: unknown): string | null {
   if (key === 'role') return titleCase(plain);
   if (key === 'listPrice') return `Rs. ${plain}`;
   if (key === 'rateLimitDelta') return `±Rs. ${plain}`;
+  if (key === 'codAmount' || key === 'grandTotal') return `Rs. ${plain}`;
   return plain;
 }
 
@@ -204,13 +232,21 @@ export function auditChanges(action: string, diff: unknown): AuditChange[] {
       if (from !== null || to !== null) {
         changes.push({
           label: 'Status',
-          before: from ? titleCase(from) : from,
-          after: to ? titleCase(to) : to,
+          before: from ? statusLabel(from) : from,
+          after: to ? statusLabel(to) : to,
         });
       }
       const note = text(data.note);
       if (note) changes.push({ label: 'Note', before: null, after: note });
       return changes;
+    }
+    case 'ORDER_DISPATCHER_ASSIGNED': {
+      const before = asDict(data.before);
+      const after = asDict(data.after);
+      const beforeName = before ? text(before.dispatcherName) : null;
+      const afterName = after ? text(after.dispatcherName) : null;
+      if (beforeName === afterName) return [];
+      return [{ label: 'Dispatcher', before: beforeName, after: afterName }];
     }
     case 'DEVICES_REVOKED': {
       const count = text(data.revokedCount);
@@ -227,6 +263,7 @@ export function auditChanges(action: string, diff: unknown): AuditChange[] {
       return objectChanges({}, data, ACTION_FIELDS[action]);
     case 'ITEM_UPDATED':
     case 'SETTINGS_UPDATED':
+    case 'ORDER_UPDATED':
       if (!before || !after) return [];
       return objectChanges(before, after, ACTION_FIELDS[action]);
     default:

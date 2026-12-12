@@ -219,8 +219,9 @@ The seed creates:
 
 - Admin account: `admin` / `admin123`
 - Booker accounts: `ali.raza` / `booker123` and `bilal.khan` / `booker123`
+- Dispatcher account: `usman.dispatch` / `dispatch123`
 - 12 sample items
-- One sample order so the reports and order screens are not empty
+- One sample order (assigned to the dispatcher) so the delivery, report and order screens are not empty
 
 ### Change the demo passwords before anyone else can sign in
 
@@ -232,7 +233,7 @@ sudo -u instabook env NEW_PASSWORD="$NEWPASS" npm run user:password -- admin
 unset NEWPASS
 ```
 
-Repeat for each booker:
+Repeat for each booker and the dispatcher:
 
 ```bash
 read -s -p "New password for ali.raza: " NEWPASS; echo
@@ -242,9 +243,19 @@ unset NEWPASS
 read -s -p "New password for bilal.khan: " NEWPASS; echo
 sudo -u instabook env NEW_PASSWORD="$NEWPASS" npm run user:password -- bilal.khan
 unset NEWPASS
+
+read -s -p "New password for usman.dispatch: " NEWPASS; echo
+sudo -u instabook env NEW_PASSWORD="$NEWPASS" npm run user:password -- usman.dispatch
+unset NEWPASS
 ```
 
-If you do not need the two demo booker accounts, disable them in **Admin → Bookers** after your first sign‑in. Never leave `admin123` on a live site.
+If you do not need the demo accounts, disable them in **Admin → People** after your first sign‑in. Never leave `admin123` on a live site.
+
+### Who can do what
+
+- **Booker** books orders and sees only their own. They can edit an order until the office confirms it.
+- **Dispatcher** sees only orders assigned to them. They can mark a delivery dispatched, delivered, or failed (with a reason). They cannot confirm, cancel, or see prices.
+- **Admin** confirms orders, assigns a dispatcher, cancels, edits delivery details, manages people and roles, and sees all reports and activity.
 
 The quick‑fill demo buttons on the sign‑in screen are hidden in the production build. They remain available only while developing on your own computer.
 
@@ -579,8 +590,9 @@ Print this and tick each line:
 - [ ] `https://orders.yourcompany.com` opens with a padlock.
 - [ ] `/api/health` returns `{"ok":true}`.
 - [ ] Admin signs in with a new, private password.
-- [ ] `admin123`, `booker123` are no longer usable.
-- [ ] Demo booker accounts are changed or disabled.
+- [ ] `admin123`, `booker123`, `dispatch123` are no longer usable.
+- [ ] Demo booker and dispatcher accounts are changed or disabled.
+- [ ] A dispatcher phone can see only its assigned orders, with no prices (except cash to collect).
 - [ ] Settings are correct (price limit, order prefix, cutoff).
 - [ ] Item names, pack sizes, and prices are correct.
 - [ ] A test order can be created, confirmed, dispatched, and delivered.

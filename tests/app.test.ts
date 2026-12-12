@@ -23,10 +23,18 @@ async function loginAs(username: string, password: string) {
     cookie: res.headers.get('set-cookie'),
     body: (await res.json()) as {
       accessToken: string;
-      user: { id: string; username: string; name: string; role: 'admin' | 'booker'; active: boolean };
+      user: { id: string; username: string; name: string; role: 'admin' | 'booker' | 'dispatcher'; active: boolean };
       error?: string;
     },
   };
+}
+
+function patchStatus(id: string, token: string, status: string, note?: string) {
+  return fetch(`${baseUrl}/api/orders/${id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ status, note }),
+  });
 }
 
 describe('Green Food Booking MVP', () => {
@@ -87,11 +95,22 @@ describe('Green Food Booking MVP', () => {
     expect(adminLogin.status).toBe(200);
     const adminToken = adminLogin.body.accessToken;
 
+    const dispatcherLogin = await loginAs('usman.dispatch', 'dispatch123');
+    expect(dispatcherLogin.status).toBe(200);
+    const dispatcherToken = dispatcherLogin.body.accessToken;
+    const dispatcherId = dispatcherLogin.body.user.id;
+
     // Booker cannot access admin routes
     const forbiddenUsers = await fetch(`${baseUrl}/api/users`, {
       headers: { Authorization: `Bearer ${aliToken}` },
     });
     expect(forbiddenUsers.status).toBe(403);
+
+    // Dispatcher cannot access admin user management either
+    const forbiddenUsersForDispatcher = await fetch(`${baseUrl}/api/users`, {
+      headers: { Authorization: `Bearer ${dispatcherToken}` },
+    });
+    expect(forbiddenUsersForDispatcher.status).toBe(403);
 
     // Fetch catalog
     const catRes = await fetch(`${baseUrl}/api/catalog`, {
@@ -161,22 +180,77 @@ describe('Green Food Booking MVP', () => {
     });
     expect(crossRead.status).toBe(403);
 
-    // Status flow: submitted -> confirmed -> dispatched, then cancel rejected
-    for (const nextStatus of ['confirmed', 'dispatched']) {
-      const patchRes = await fetch(`${baseUrl}/api/orders/${orderId}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      expect(patchRes.status).toBe(200);
-    }
+    // Booker can edit their own order only while it is still submitted
+    const bilalEdit = await fetch(`${baseUrl}/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bilalToken}` },
+      body: JSON.stringify({ deliveryAddress: 'Someone else’s street' }),
+    });
+    expect(bilalEdit.status).toBe(403);
+    const aliEdit = await fetch(`${baseUrl}/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${aliToken}` },
+      body: JSON.stringify({ deliveryAddress: 'Test Street 1' }),
+    });
+    expect(aliEdit.status).toBe(200);
 
-    const cancelAfterDispatch = await fetch(`${baseUrl}/api/orders/${orderId}/status`, {
+    // Dispatchers cannot create orders
+    const dispatcherCreate = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${dispatcherToken}` },
+      body: JSON.stringify({ ...orderPayload, id: '44444444-4444-4444-8444-444444444444' }),
+    });
+    expect(dispatcherCreate.status).toBe(403);
+
+    // Dispatcher cannot confirm - the office checks stock, price and credit first
+    expect((await patchStatus(orderId, dispatcherToken, 'confirmed')).status).toBe(403);
+
+    // Admin confirms, and the booker can no longer edit
+    expect((await patchStatus(orderId, adminToken, 'confirmed')).status).toBe(200);
+    const aliEditAfterConfirm = await fetch(`${baseUrl}/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${aliToken}` },
+      body: JSON.stringify({ deliveryAddress: 'Changed too late' }),
+    });
+    expect(aliEditAfterConfirm.status).toBe(403);
+
+    // Dispatcher cannot see or move an unassigned order
+    const dispatcherReadUnassigned = await fetch(`${baseUrl}/api/orders/${orderId}`, {
+      headers: { Authorization: `Bearer ${dispatcherToken}` },
+    });
+    expect(dispatcherReadUnassigned.status).toBe(403);
+    expect((await patchStatus(orderId, dispatcherToken, 'dispatched')).status).toBe(403);
+
+    // Admin assigns the delivery to the dispatcher
+    const assignRes = await fetch(`${baseUrl}/api/orders/${orderId}/assign`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ status: 'cancelled' }),
+      body: JSON.stringify({ dispatcherId }),
     });
-    expect(cancelAfterDispatch.status).toBe(400);
+    expect(assignRes.status).toBe(200);
+
+    // The dispatcher's list contains only their own assigned orders
+    const dispatchList = (await (
+      await fetch(`${baseUrl}/api/orders`, { headers: { Authorization: `Bearer ${dispatcherToken}` } })
+    ).json()) as { orders: Array<{ dispatcherId: string | null }> };
+    expect(dispatchList.orders.length).toBeGreaterThan(0);
+    expect(dispatchList.orders.every((order) => order.dispatcherId === dispatcherId)).toBe(true);
+
+    // Dispatcher cannot cancel - only admin decides that
+    expect((await patchStatus(orderId, dispatcherToken, 'cancelled')).status).toBe(403);
+
+    // Dispatcher dispatches, then a failed delivery needs a reason
+    expect((await patchStatus(orderId, dispatcherToken, 'dispatched')).status).toBe(200);
+    expect((await patchStatus(orderId, dispatcherToken, 'failed_delivery')).status).toBe(400);
+    expect((await patchStatus(orderId, dispatcherToken, 'failed_delivery', 'Customer not home')).status).toBe(200);
+
+    // Admin reschedules, then the dispatcher dispatches and delivers
+    expect((await patchStatus(orderId, adminToken, 'confirmed')).status).toBe(200);
+    expect((await patchStatus(orderId, dispatcherToken, 'dispatched')).status).toBe(200);
+    expect((await patchStatus(orderId, dispatcherToken, 'delivered')).status).toBe(200);
+
+    // Delivered orders cannot be cancelled
+    expect((await patchStatus(orderId, adminToken, 'cancelled')).status).toBe(400);
   });
 
   it('queues orders in IndexedDB outbox and flushes/handles failures cleanly', async () => {
@@ -342,7 +416,7 @@ describe('Green Food Booking MVP', () => {
     const search = (await searchRes.json()) as OrdersResponse;
     expect(search.orders).toHaveLength(1);
     expect(search.orders[0]?.remarks).toBe('Test Mart');
-    expect(search.counts).toEqual({ dispatched: 1 });
+    expect(search.counts).toEqual({ delivered: 1 });
 
     // Booker name and item name are both searchable
     const bookerSearch = (await (
@@ -370,10 +444,10 @@ describe('Green Food Booking MVP', () => {
 
     // Status filter narrows rows but counts stay scoped to search/date/booker filters only
     const statusSearch = (await (
-      await fetch(`${baseUrl}/api/orders?status=dispatched`, { headers: auth })
+      await fetch(`${baseUrl}/api/orders?status=delivered`, { headers: auth })
     ).json()) as OrdersResponse;
-    expect(statusSearch.orders.every((order) => order.status === 'dispatched')).toBe(true);
-    expect(statusSearch.counts.dispatched).toBe(1);
+    expect(statusSearch.orders.every((order) => order.status === 'delivered')).toBe(true);
+    expect(statusSearch.counts.delivered).toBe(1);
     expect(statusSearch.counts.confirmed).toBe(1);
     expect(statusSearch.counts.submitted).toBe(1);
 
@@ -395,8 +469,8 @@ describe('Green Food Booking MVP', () => {
         actors: Array<{ id: string; name: string; username: string }>;
       };
     };
-    expect(audit.total).toBe(2);
-    expect(audit.logs).toHaveLength(2);
+    expect(audit.total).toBe(6);
+    expect(audit.logs).toHaveLength(6);
     expect(audit.logs.every((log) => log.action === 'ORDER_STATUS_CHANGED' && log.entity === 'Order')).toBe(true);
     expect(audit.logs.every((log) => log.summary.includes('→'))).toBe(true);
     expect(audit.facets.actions).toContain('ORDER_STATUS_CHANGED');
@@ -405,7 +479,7 @@ describe('Green Food Booking MVP', () => {
 
     // Free-text audit search spans actor names
     const actorSearch = (await (
-      await fetch(`${baseUrl}/api/audit?q=${encodeURIComponent('Tariq')}`, { headers: auth })
+      await fetch(`${baseUrl}/api/audit?q=${encodeURIComponent('Mahmood')}`, { headers: auth })
     ).json()) as typeof audit;
     expect(actorSearch.logs.length).toBeGreaterThanOrEqual(2);
     expect(actorSearch.logs.every((log) => log.actorName === 'Tariq Mahmood')).toBe(true);
@@ -415,7 +489,7 @@ describe('Green Food Booking MVP', () => {
       await fetch(`${baseUrl}/api/audit?action=ORDER_STATUS_CHANGED&limit=1`, { headers: auth })
     ).json()) as typeof audit;
     expect(limited.logs).toHaveLength(1);
-    expect(limited.total).toBe(2);
+    expect(limited.total).toBe(6);
 
     // Unknown actor yields an empty page while facets remain available for the filter UI
     const unknownActor = (await (

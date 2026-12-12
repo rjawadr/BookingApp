@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import type { Role } from '../../shared/contracts.ts';
 import { usePwaStore } from '../lib/pwa.ts';
 import { startForegroundSync } from '../lib/sync-fallback.ts';
 import { AboutPage } from '../features/about/AboutPage.tsx';
@@ -12,6 +13,8 @@ import { OrderReviewPage } from '../features/booking/OrderReviewPage.tsx';
 import { OrderSubmittedPage } from '../features/booking/OrderSubmittedPage.tsx';
 import { SelectItemsPage } from '../features/booking/SelectItemsPage.tsx';
 import { useCartStore } from '../features/booking/cart.store.ts';
+import { DispatchOrderDetailPage } from '../features/dispatch/DispatchOrderDetailPage.tsx';
+import { DispatchPage } from '../features/dispatch/DispatchPage.tsx';
 import { OrderDetailPage } from '../features/orders/OrderDetailPage.tsx';
 import { OrdersPage } from '../features/orders/OrdersPage.tsx';
 import { BookerReportsPage } from '../features/reports/BookerReportsPage.tsx';
@@ -44,12 +47,18 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function RequireAdmin({ children }: { children: ReactNode }) {
+function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { user, initialized } = useAuthStore();
   if (!initialized) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== 'admin') return <Navigate to="/" replace />;
+  if (!roles.includes(user.role)) return <Navigate to="/" replace />;
   return <>{children}</>;
+}
+
+function RoleHome() {
+  const user = useAuthStore((s) => s.user);
+  if (user?.role === 'dispatcher') return <Navigate to="/dispatch" replace />;
+  return <DashboardPage />;
 }
 
 export function App() {
@@ -82,7 +91,7 @@ export function App() {
             path="/"
             element={
               <RequireAuth>
-                <DashboardPage />
+                <RoleHome />
               </RequireAuth>
             }
           />
@@ -121,25 +130,25 @@ export function App() {
           <Route
             path="/orders"
             element={
-              <RequireAuth>
+              <RequireRole roles={['booker', 'admin']}>
                 <OrdersPage />
-              </RequireAuth>
+              </RequireRole>
             }
           />
           <Route
             path="/orders/:id"
             element={
-              <RequireAuth>
+              <RequireRole roles={['booker', 'admin']}>
                 <OrderDetailPage />
-              </RequireAuth>
+              </RequireRole>
             }
           />
           <Route
             path="/reports"
             element={
-              <RequireAuth>
+              <RequireRole roles={['booker', 'admin']}>
                 <BookerReportsPage />
-              </RequireAuth>
+              </RequireRole>
             }
           />
           <Route
@@ -151,13 +160,29 @@ export function App() {
             }
           />
           <Route
+            path="/dispatch"
+            element={
+              <RequireRole roles={['dispatcher', 'admin']}>
+                <DispatchPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/dispatch/orders/:id"
+            element={
+              <RequireRole roles={['dispatcher', 'admin']}>
+                <DispatchOrderDetailPage />
+              </RequireRole>
+            }
+          />
+          <Route
             path="/admin/*"
             element={
-              <RequireAdmin>
+              <RequireRole roles={['admin']}>
                 <Suspense fallback={<LoadingScreen />}>
                   <AdminRoutes />
                 </Suspense>
-              </RequireAdmin>
+              </RequireRole>
             }
           />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -9,6 +9,7 @@ import {
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
+  Truck,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -38,15 +39,23 @@ export function AppShell({
   const outboxCount = useLiveQuery(() => db.outbox.count(), [], 0);
   const cartCount = cartLines.reduce((sum, l) => sum + l.qty, 0);
 
-  const navItems = [
-    { to: '/', label: 'Dashboard', icon: LayoutGrid, match: (p: string) => p === '/' },
-    { to: '/book/items', label: 'Catalog', icon: PlusCircle, match: (p: string) => p.startsWith('/book') },
-    { to: '/orders', label: 'Orders', icon: ClipboardList, match: (p: string) => p.startsWith('/orders') },
-    { to: '/reports', label: 'Reports', icon: BarChart3, match: (p: string) => p === '/reports' },
-    ...(user?.role === 'admin'
-      ? [{ to: '/admin', label: 'Admin', icon: ShieldCheck, match: (p: string) => p.startsWith('/admin') }]
-      : []),
-  ];
+  const navItems =
+    user?.role === 'dispatcher'
+      ? [
+          { to: '/dispatch', label: 'Deliveries', icon: Truck, match: (p: string) => p.startsWith('/dispatch') },
+          { to: '/about', label: 'Account', icon: Info, match: (p: string) => p === '/about' },
+        ]
+      : [
+          { to: '/', label: 'Dashboard', icon: LayoutGrid, match: (p: string) => p === '/' },
+          { to: '/book/items', label: 'Catalog', icon: PlusCircle, match: (p: string) => p.startsWith('/book') },
+          { to: '/orders', label: 'Orders', icon: ClipboardList, match: (p: string) => p.startsWith('/orders') },
+          { to: '/reports', label: 'Reports', icon: BarChart3, match: (p: string) => p === '/reports' },
+          ...(user?.role === 'admin'
+            ? [{ to: '/admin', label: 'Admin', icon: ShieldCheck, match: (p: string) => p.startsWith('/admin') }]
+            : []),
+        ];
+
+  const roleLabel = user?.role === 'admin' ? 'Admin' : user?.role === 'dispatcher' ? 'Dispatcher' : 'Booker';
 
   return (
     <div className="min-h-dvh pb-28 md:pb-12">
@@ -73,7 +82,7 @@ export function AppShell({
                 {title || 'InstaBook'}
               </p>
               <p className="truncate text-[11px] font-semibold text-[var(--gf-ink-muted)]">
-                {user?.name} · {user?.role === 'admin' ? 'Admin' : 'Booker'}
+                {user?.name} · {roleLabel}
               </p>
             </div>
           </div>

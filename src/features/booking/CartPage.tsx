@@ -9,7 +9,22 @@ import { useCartStore } from './cart.store.ts';
 
 export function CartPage() {
   const { data } = useCatalog();
-  const { lines, remarks, setQty, setRate, removeLine, setRemarks, clear } = useCartStore();
+  const {
+    lines,
+    remarks,
+    deliveryAddress,
+    contactPhone,
+    deliveryNotes,
+    editingOrderId,
+    setQty,
+    setRate,
+    removeLine,
+    setRemarks,
+    setDeliveryAddress,
+    setContactPhone,
+    setDeliveryNotes,
+    clear,
+  } = useCartStore();
   const navigate = useNavigate();
 
   const items = data?.items ?? [];
@@ -58,6 +73,12 @@ export function CartPage() {
             </button>
           )}
         </div>
+
+        {editingOrderId && (
+          <div className="rounded-2xl border border-[var(--gf-brand-border)] bg-[var(--gf-brand-soft)] px-4 py-2.5 text-xs font-semibold text-[var(--gf-brand-dark)]">
+            You are editing a submitted order. You can change it until the office confirms it.
+          </div>
+        )}
 
         {lines.length === 0 ? (
           <div className="card-surface animate-spring-in rounded-[28px] p-8 text-center">
@@ -230,19 +251,66 @@ export function CartPage() {
               })}
             </div>
 
-            <div className="card-surface rounded-2xl p-4">
-              <label htmlFor="remarks" className="mb-1.5 block text-xs font-bold text-[var(--gf-ink)]">
-                Shop / Route Remarks (optional)
-              </label>
-              <textarea
-                id="remarks"
-                rows={2}
-                maxLength={500}
-                value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
-                placeholder="e.g. Bismillah General Store — Model Town"
-                className="w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] p-3 text-sm text-[var(--gf-ink)]"
-              />
+            <div className="card-surface space-y-3 rounded-2xl p-4">
+              <div>
+                <label htmlFor="remarks" className="mb-1.5 block text-xs font-bold text-[var(--gf-ink)]">
+                  Shop / Route Remarks (optional)
+                </label>
+                <textarea
+                  id="remarks"
+                  rows={2}
+                  maxLength={500}
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="e.g. Bismillah General Store — Model Town"
+                  className="w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] p-3 text-sm text-[var(--gf-ink)]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="delivery-address" className="mb-1.5 block text-xs font-bold text-[var(--gf-ink)]">
+                  Delivery Address (optional)
+                </label>
+                <textarea
+                  id="delivery-address"
+                  rows={2}
+                  maxLength={300}
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  placeholder="Shop name, street, area"
+                  className="w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] p-3 text-sm text-[var(--gf-ink)]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="contact-phone" className="mb-1.5 block text-xs font-bold text-[var(--gf-ink)]">
+                    Phone Number (optional)
+                  </label>
+                  <input
+                    id="contact-phone"
+                    type="tel"
+                    maxLength={40}
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="03xx-xxxxxxx"
+                    className="min-h-11 w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3 text-sm text-[var(--gf-ink)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="delivery-notes" className="mb-1.5 block text-xs font-bold text-[var(--gf-ink)]">
+                    Delivery Notes (optional)
+                  </label>
+                  <input
+                    id="delivery-notes"
+                    maxLength={500}
+                    value={deliveryNotes}
+                    onChange={(e) => setDeliveryNotes(e.target.value)}
+                    placeholder="e.g. Call before arriving"
+                    className="min-h-11 w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3 text-sm text-[var(--gf-ink)]"
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="card-surface rounded-[24px] p-4">

@@ -11,7 +11,7 @@ export function AdminLayout({ children, onSynced }: { children: ReactNode; onSyn
     { to: '/admin/reports', label: 'Reports', icon: BarChart3, active: pathname === '/admin/reports' },
     { to: '/admin/audit', label: 'Activity', icon: History, active: pathname === '/admin/audit' },
     { to: '/admin/items', label: 'Items', icon: Package, active: pathname === '/admin/items' },
-    { to: '/admin/users', label: 'Bookers', icon: Users, active: pathname === '/admin/users' },
+    { to: '/admin/users', label: 'People', icon: Users, active: pathname === '/admin/users' },
     { to: '/admin/settings', label: 'Settings', icon: Settings, active: pathname === '/admin/settings' },
   ];
 

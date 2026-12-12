@@ -25,7 +25,9 @@ export function LoginPage() {
     try {
       const user = await login(username.trim(), password);
       hapticSuccess();
-      navigate(user.role === 'admin' ? '/admin' : '/', { replace: true });
+      navigate(user.role === 'admin' ? '/admin' : user.role === 'dispatcher' ? '/dispatch' : '/', {
+        replace: true,
+      });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not connect. Check your internet and try again.');
     } finally {
@@ -148,6 +150,13 @@ export function LoginPage() {
                 className="tap-press min-h-10 rounded-full border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3.5 font-semibold text-[var(--gf-ink)] hover:border-[var(--gf-brand)]"
               >
                 Booker: bilal.khan
+              </button>
+              <button
+                type="button"
+                onClick={() => quickFill('usman.dispatch', 'dispatch123')}
+                className="tap-press min-h-10 rounded-full border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3.5 font-semibold text-[var(--gf-ink)] hover:border-[var(--gf-brand)]"
+              >
+                Dispatcher: usman.dispatch
               </button>
               <button
                 type="button"

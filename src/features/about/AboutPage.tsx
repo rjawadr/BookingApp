@@ -139,7 +139,7 @@ export function AboutPage() {
           <h1 className="type-heading text-base font-extrabold text-[var(--gf-ink)]">InstaBook </h1>
           <p className="mt-1 text-xs text-[var(--gf-ink-muted)]">
             Signed in as <strong className="text-[var(--gf-ink)]">{user?.name}</strong> ({user?.username}) · Role:{' '}
-            <span>{user?.role === 'admin' ? 'Admin' : 'Booker'}</span>
+            <span>{user?.role === 'admin' ? 'Admin' : user?.role === 'dispatcher' ? 'Dispatcher' : 'Booker'}</span>
           </p>
 
           <div className="mt-4 grid grid-cols-3 gap-2 text-center">

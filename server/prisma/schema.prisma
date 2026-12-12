@@ -13,11 +13,12 @@ model User {
   username      String         @unique
   passwordHash  String         @map("password_hash")
   name          String
-  role          String         @default("booker") // "admin" | "booker"
+  role          String         @default("booker") // "admin" | "dispatcher" | "booker"
   active        Boolean        @default(true)
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
-  orders            Order[]
+  orders            Order[]         @relation("BookerOrders")
+  dispatchedOrders  Order[]         @relation("DispatcherOrders")
   statusEvents      StatusEvent[]
   refreshTokens     RefreshToken[]
   pushSubscriptions PushSubscription[]
@@ -46,18 +47,25 @@ model Order {
   id              String        @id
   orderNo         String?       @unique @map("order_no")
   bookerId        String        @map("booker_id")
-  status          String        @default("submitted") // submitted | confirmed | dispatched | delivered | cancelled
+  dispatcherId    String?       @map("dispatcher_id")
+  status          String        @default("submitted") // submitted | confirmed | dispatched | delivered | failed_delivery | cancelled
   subtotal        Float
   grandTotal      Float         @map("grand_total")
   remarks         String?
+  deliveryAddress String?       @map("delivery_address")
+  contactPhone    String?       @map("contact_phone")
+  deliveryNotes   String?       @map("delivery_notes")
+  codAmount       Float?        @map("cod_amount")
   clientCreatedAt DateTime      @map("client_created_at")
   syncedAt        DateTime      @default(now()) @map("synced_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
-  booker          User          @relation(fields: [bookerId], references: [id])
+  booker          User          @relation("BookerOrders", fields: [bookerId], references: [id])
+  dispatcher      User?         @relation("DispatcherOrders", fields: [dispatcherId], references: [id])
   lines           OrderLine[]
   statusEvents    StatusEvent[]
 
   @@index([bookerId, clientCreatedAt])
+  @@index([dispatcherId, status])
   @@index([status])
   @@map("orders")
 }

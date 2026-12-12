@@ -1,4 +1,4 @@
-import type { StatusEventDTO } from '../../shared/contracts.ts';
+import { orderStatusLabel, type StatusEventDTO } from '../../shared/contracts.ts';
 
 export function OrderTimeline({
   events,
@@ -16,7 +16,7 @@ export function OrderTimeline({
         {events.map((event) => (
           <li key={event.id} className="relative">
             <span className="absolute -start-[21px] top-1 h-2.5 w-2.5 rounded-full bg-[var(--gf-brand)]" />
-            <p className="text-xs font-extrabold capitalize text-[var(--gf-ink)]">{event.status}</p>
+            <p className="text-xs font-extrabold text-[var(--gf-ink)]">{orderStatusLabel(event.status)}</p>
             <p className="text-[11px] text-[var(--gf-ink-muted)]">
               {new Date(event.at).toLocaleString()}
               {event.actorName ? ` · ${event.actorName}` : ''}

@@ -11,6 +11,12 @@ interface AdminUserRow extends UserDTO {
   activeDeviceCount: number;
 }
 
+const ROLE_LABEL: Record<Role, string> = {
+  booker: 'Booker',
+  dispatcher: 'Dispatcher',
+  admin: 'Admin',
+};
+
 export function AdminUsersPage() {
   const queryClient = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
@@ -65,7 +71,7 @@ export function AdminUsersPage() {
     <AdminLayout>
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h1 className="text-base font-extrabold">Bookers &amp; Admins ({users.length})</h1>
+          <h1 className="text-base font-extrabold">People &amp; Roles ({users.length})</h1>
           <button
             type="button"
             onClick={() => setShowAdd((v) => !v)}
@@ -121,6 +127,7 @@ export function AdminUsersPage() {
                 className="mt-1 min-h-10 w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] px-3 text-sm font-bold"
               >
                 <option value="booker">Booker</option>
+                <option value="dispatcher">Dispatcher</option>
                 <option value="admin">Admin</option>
               </select>
             </div>
@@ -146,7 +153,7 @@ export function AdminUsersPage() {
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-extrabold">{u.name}</p>
                   <span className="rounded-full bg-[var(--gf-canvas)] px-2 py-0.5 text-[11px] font-bold text-[var(--gf-ink-muted)]">
-                    {u.role === 'admin' ? 'Admin' : 'Booker'}
+                    {ROLE_LABEL[u.role] ?? u.role}
                   </span>
                   {!u.active && (
                     <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-800">
@@ -160,7 +167,17 @@ export function AdminUsersPage() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={`Role for ${u.name}`}
+                  value={u.role}
+                  onChange={(e) => patchMutation.mutate({ id: u.id, patch: { role: e.target.value as Role } })}
+                  className="min-h-10 rounded-xl border border-[var(--gf-border)] bg-white px-2.5 text-xs font-bold"
+                >
+                  <option value="booker">Booker</option>
+                  <option value="dispatcher">Dispatcher</option>
+                  <option value="admin">Admin</option>
+                </select>
                 <button
                   type="button"
                   onClick={() => revokeMutation.mutate(u.id)}

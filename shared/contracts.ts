@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ROLES = ['booker', 'admin'] as const;
+export const ROLES = ['booker', 'dispatcher', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const SERVER_ORDER_STATUSES = [
@@ -8,6 +8,7 @@ export const SERVER_ORDER_STATUSES = [
   'confirmed',
   'dispatched',
   'delivered',
+  'failed_delivery',
   'cancelled',
 ] as const;
 export type ServerOrderStatus = (typeof SERVER_ORDER_STATUSES)[number];
@@ -16,10 +17,39 @@ export type ClientOrderStatus = 'queued' | ServerOrderStatus;
 export const ALLOWED_STATUS_TRANSITIONS: Record<ServerOrderStatus, readonly ServerOrderStatus[]> = {
   submitted: ['confirmed', 'cancelled'],
   confirmed: ['dispatched', 'cancelled'],
-  dispatched: ['delivered'],
+  dispatched: ['delivered', 'failed_delivery'],
+  failed_delivery: ['confirmed', 'cancelled'],
   delivered: [],
   cancelled: [],
 };
+
+/**
+ * Who may move an order from one status to the next.
+ * Admin may do anything the flow allows; a dispatcher only the delivery steps,
+ * and only on an order assigned to them.
+ */
+export function canChangeOrderStatus(
+  role: Role,
+  from: ServerOrderStatus,
+  to: ServerOrderStatus,
+  assignedDispatcher = false,
+): boolean {
+  if (!ALLOWED_STATUS_TRANSITIONS[from]?.includes(to)) return false;
+  if (role === 'admin') return true;
+  if (role !== 'dispatcher' || !assignedDispatcher) return false;
+  return (
+    (from === 'confirmed' && to === 'dispatched') ||
+    (from === 'dispatched' && (to === 'delivered' || to === 'failed_delivery'))
+  );
+}
+
+/** Sentence-case label for any order status, including the local "queued" state. */
+export function orderStatusLabel(status: string): string {
+  if (status === 'queued') return 'Waiting to send';
+  const words = status.split('_').filter(Boolean);
+  const plain = words.map((w) => w.toLowerCase()).join(' ');
+  return plain ? plain.charAt(0).toUpperCase() + plain.slice(1) : status;
+}
 
 export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -65,17 +95,37 @@ export const orderLineInputSchema = z.object({
   rate: z.number().positive().max(1_000_000),
 });
 
-export const createOrderSchema = z.object({
-  id: z.string().uuid(),
-  remarks: z
+function optionalText(max: number) {
+  return z
     .string()
     .trim()
-    .max(500)
+    .max(max)
     .optional()
     .nullable()
-    .transform((v) => (v && v.length > 0 ? v : null)),
+    .transform((v) => (v === undefined ? undefined : v && v.length > 0 ? v : null));
+}
+
+export const createOrderSchema = z.object({
+  id: z.string().uuid(),
+  remarks: optionalText(500),
+  deliveryAddress: optionalText(300),
+  contactPhone: optionalText(40),
+  deliveryNotes: optionalText(500),
   clientCreatedAt: z.string().datetime(),
   lines: z.array(orderLineInputSchema).min(1).max(200),
+});
+
+export const updateOrderSchema = z.object({
+  remarks: optionalText(500),
+  deliveryAddress: optionalText(300),
+  contactPhone: optionalText(40),
+  deliveryNotes: optionalText(500),
+  codAmount: z.number().min(0).max(1_000_000).optional().nullable(),
+  lines: z.array(orderLineInputSchema).min(1).max(200).optional(),
+});
+
+export const assignDispatcherSchema = z.object({
+  dispatcherId: z.string().uuid().nullable(),
 });
 
 export const updateOrderStatusSchema = z.object({
@@ -154,10 +204,16 @@ export interface OrderDTO {
   orderNo: string | null;
   bookerId: string;
   bookerName?: string;
+  dispatcherId?: string | null;
+  dispatcherName?: string | null;
   status: ClientOrderStatus;
   subtotal: number;
   grandTotal: number;
   remarks: string | null;
+  deliveryAddress?: string | null;
+  contactPhone?: string | null;
+  deliveryNotes?: string | null;
+  codAmount?: number | null;
   clientCreatedAt: string;
   syncedAt: string | null;
   lines: OrderLineDTO[];
