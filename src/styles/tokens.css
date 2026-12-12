@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+:root {
+  /* InstaBook Brand Palette — Midnight Navy + Electric Cobalt + Confirmed Emerald */
+  --gf-brand: #0052EB;
+  --gf-brand-manifest: #0052EB;
+  --gf-brand-dark: #0039A6;
+  --gf-brand-navy: #061A40;
+  --gf-brand-cyan: #00A3FF;
+  --gf-brand-soft: #EAF1FF;
+  --gf-brand-border: #BDD2FF;
+  --gf-success: #079458;
+  --gf-success-soft: #E5F8F0;
+
+  /* Cool ice-alabaster canvas & layered surfaces */
+  --gf-canvas: #F4F7FC;
+  --gf-surface: #FFFFFF;
+  --gf-surface-muted: #EAF0F8;
+  --gf-ink: #071936;
+  --gf-ink-muted: #4A5D7A;
+  --gf-border: rgba(7, 25, 54, 0.1);
+  --gf-shadow-card: 0 1px 2px rgba(7, 25, 54, 0.04), 0 8px 24px -10px rgba(0, 62, 179, 0.09);
+  --gf-shadow-float: 0 12px 32px -8px rgba(0, 57, 166, 0.4), 0 2px 8px rgba(7, 25, 54, 0.14);
+
+  /* Semantic accents */
+  --gf-queued-bg: #FEF3C7;
+  --gf-queued-ink: #92400E;
+  --gf-queued-border: #F59E0B;
+  --gf-danger-bg: #FEE2E2;
+  --gf-danger-ink: #991B1B;
+
+  --gf-font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --gf-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--gf-font-sans);
+    font-optical-sizing: auto;
+    background-color: var(--gf-canvas);
+    color: var(--gf-ink);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-image:
+      radial-gradient(ellipse 75% 45% at 12% -5%, rgba(0, 82, 235, 0.09), transparent 70%),
+      radial-gradient(ellipse 65% 40% at 92% 8%, rgba(0, 163, 255, 0.07), transparent 65%);
+    background-attachment: fixed;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid var(--gf-brand);
+    outline-offset: 2px;
+  }
+}
+
+/* Size-specific optical typography */
+.type-display {
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  font-optical-sizing: auto;
+}
+
+.type-heading {
+  letter-spacing: -0.018em;
+  line-height: 1.22;
+  font-optical-sizing: auto;
+}
+
+.type-micro {
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+}
+
+.font-mono-code {
+  font-family: var(--gf-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Translucent floating materials */
+.chrome-glass {
+  background: rgba(246, 249, 255, 0.8);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-color: rgba(7, 25, 54, 0.08);
+}
+
+.nav-glass {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 -8px 28px -12px rgba(7, 25, 54, 0.14);
+}
+
+.dock-glass {
+  background: rgba(6, 26, 64, 0.92);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: var(--gf-shadow-float);
+}
+
+.card-surface {
+  background: var(--gf-surface);
+  border: 1px solid var(--gf-border);
+  box-shadow: var(--gf-shadow-card);
+}
+
+/* Instant pointer-down response */
+.tap-press {
+  transition: transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms ease, box-shadow 140ms ease;
+  will-change: transform;
+}
+
+.tap-press:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+@keyframes springReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-spring-in {
+  animation: springReveal 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pb-safe {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .chrome-glass,
+  .nav-glass {
+    background: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .dock-glass {
+    background: var(--gf-brand-navy);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --gf-border: rgba(7, 25, 54, 0.32);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .tap-press:active:not(:disabled) {
+    transform: none;
+  }
+}
