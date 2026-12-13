@@ -14,6 +14,7 @@
     "preview": "vite preview",
     "db:push": "prisma db push --schema server/prisma/schema.prisma",
     "db:seed": "tsx server/prisma/seed.ts",
+    "db:medicines": "tsx scripts/update-catalog.ts",
     "user:password": "tsx scripts/set-password.ts",
     "test": "vitest run"
   },

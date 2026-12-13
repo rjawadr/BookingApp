@@ -524,8 +524,8 @@ describe('Green Food Booking MVP', () => {
       ignoreLocation: true,
       minMatchCharLength: 2,
     });
-    const hits = fuse.search('Basmti');
-    expect(hits[0]?.item.name).toContain('Basmati');
+    const hits = fuse.search('Panadl');
+    expect(hits[0]?.item.name).toContain('Panadol');
 
     // Subscribe push endpoint
     const endpoint = 'https://push.example.test/sub/12345';
