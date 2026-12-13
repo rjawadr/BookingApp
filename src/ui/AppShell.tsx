@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Truck,
+  Wallet,
 } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -61,7 +62,13 @@ export function AppShell({
   const navItems =
     user?.role === 'dispatcher'
       ? [
-          { to: '/dispatch', label: 'Deliveries', icon: Truck, match: (p: string) => p.startsWith('/dispatch') },
+          {
+            to: '/dispatch',
+            label: 'Deliveries',
+            icon: Truck,
+            match: (p: string) => p.startsWith('/dispatch') && p !== '/dispatch/cash',
+          },
+          { to: '/dispatch/cash', label: 'Cash', icon: Wallet, match: (p: string) => p === '/dispatch/cash' },
           { to: '/about', label: 'Account', icon: Info, match: (p: string) => p === '/about' },
         ]
       : [

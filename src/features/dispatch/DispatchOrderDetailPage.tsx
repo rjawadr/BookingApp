@@ -51,6 +51,7 @@ export function DispatchOrderDetailPage() {
       setShowFail(false);
       queryClient.setQueryData(['dispatch-order', id], res);
       void queryClient.invalidateQueries({ queryKey: ['dispatch-orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['dispatcher-collections'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
     },
     onError: (err) => {
