@@ -4,23 +4,24 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import type { Role } from '../../shared/contracts.ts';
 import { usePwaStore } from '../lib/pwa.ts';
 import { startForegroundSync } from '../lib/sync-fallback.ts';
-import { AboutPage } from '../features/about/AboutPage.tsx';
 import { LoginPage } from '../features/auth/LoginPage.tsx';
 import { useAuthStore } from '../features/auth/auth.store.ts';
-import { CartPage } from '../features/booking/CartPage.tsx';
 import { DashboardPage } from '../features/booking/DashboardPage.tsx';
-import { OrderReviewPage } from '../features/booking/OrderReviewPage.tsx';
-import { OrderSubmittedPage } from '../features/booking/OrderSubmittedPage.tsx';
-import { SelectItemsPage } from '../features/booking/SelectItemsPage.tsx';
 import { useCartStore } from '../features/booking/cart.store.ts';
-import { DispatchOrderDetailPage } from '../features/dispatch/DispatchOrderDetailPage.tsx';
-import { DispatchPage } from '../features/dispatch/DispatchPage.tsx';
-import { OrderDetailPage } from '../features/orders/OrderDetailPage.tsx';
-import { OrdersPage } from '../features/orders/OrdersPage.tsx';
-import { BookerReportsPage } from '../features/reports/BookerReportsPage.tsx';
 import { ToastHost } from '../ui/Toast.tsx';
 
-// Admin routes are lazy-loaded so Booker devices never load admin JS bundles.
+// Only login and dashboard ship in the first bundle. Other screens load on demand
+// (the service worker precaches their chunks, so they still work offline).
+const AboutPage = lazy(() => import('../features/about/AboutPage.tsx').then((m) => ({ default: m.AboutPage })));
+const CartPage = lazy(() => import('../features/booking/CartPage.tsx').then((m) => ({ default: m.CartPage })));
+const OrderReviewPage = lazy(() => import('../features/booking/OrderReviewPage.tsx').then((m) => ({ default: m.OrderReviewPage })));
+const OrderSubmittedPage = lazy(() => import('../features/booking/OrderSubmittedPage.tsx').then((m) => ({ default: m.OrderSubmittedPage })));
+const SelectItemsPage = lazy(() => import('../features/booking/SelectItemsPage.tsx').then((m) => ({ default: m.SelectItemsPage })));
+const DispatchOrderDetailPage = lazy(() => import('../features/dispatch/DispatchOrderDetailPage.tsx').then((m) => ({ default: m.DispatchOrderDetailPage })));
+const DispatchPage = lazy(() => import('../features/dispatch/DispatchPage.tsx').then((m) => ({ default: m.DispatchPage })));
+const OrderDetailPage = lazy(() => import('../features/orders/OrderDetailPage.tsx').then((m) => ({ default: m.OrderDetailPage })));
+const OrdersPage = lazy(() => import('../features/orders/OrdersPage.tsx').then((m) => ({ default: m.OrdersPage })));
+const BookerReportsPage = lazy(() => import('../features/reports/BookerReportsPage.tsx').then((m) => ({ default: m.BookerReportsPage })));
 const AdminRoutes = lazy(() => import('../features/admin/AdminRoutes.tsx'));
 
 const queryClient = new QueryClient({
@@ -85,108 +86,108 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
-          <Route
-            path="/"
-            element={
-              <RequireAuth>
-                <RoleHome />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/book/items"
-            element={
-              <RequireAuth>
-                <SelectItemsPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/book/cart"
-            element={
-              <RequireAuth>
-                <CartPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/book/review"
-            element={
-              <RequireAuth>
-                <OrderReviewPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/book/done/:id"
-            element={
-              <RequireAuth>
-                <OrderSubmittedPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/orders"
-            element={
-              <RequireRole roles={['booker', 'admin']}>
-                <OrdersPage />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/orders/:id"
-            element={
-              <RequireRole roles={['booker', 'admin']}>
-                <OrderDetailPage />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/reports"
-            element={
-              <RequireRole roles={['booker', 'admin']}>
-                <BookerReportsPage />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/about"
-            element={
-              <RequireAuth>
-                <AboutPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/dispatch"
-            element={
-              <RequireRole roles={['dispatcher', 'admin']}>
-                <DispatchPage />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/dispatch/orders/:id"
-            element={
-              <RequireRole roles={['dispatcher', 'admin']}>
-                <DispatchOrderDetailPage />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/admin/*"
-            element={
-              <RequireRole roles={['admin']}>
-                <Suspense fallback={<LoadingScreen />}>
+        <Suspense fallback={<LoadingScreen />}>
+          <Routes>
+            <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
+            <Route
+              path="/"
+              element={
+                <RequireAuth>
+                  <RoleHome />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/book/items"
+              element={
+                <RequireAuth>
+                  <SelectItemsPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/book/cart"
+              element={
+                <RequireAuth>
+                  <CartPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/book/review"
+              element={
+                <RequireAuth>
+                  <OrderReviewPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/book/done/:id"
+              element={
+                <RequireAuth>
+                  <OrderSubmittedPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/orders"
+              element={
+                <RequireRole roles={['booker', 'admin']}>
+                  <OrdersPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/orders/:id"
+              element={
+                <RequireRole roles={['booker', 'admin']}>
+                  <OrderDetailPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/reports"
+              element={
+                <RequireRole roles={['booker', 'admin']}>
+                  <BookerReportsPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/about"
+              element={
+                <RequireAuth>
+                  <AboutPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/dispatch"
+              element={
+                <RequireRole roles={['dispatcher', 'admin']}>
+                  <DispatchPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/dispatch/orders/:id"
+              element={
+                <RequireRole roles={['dispatcher', 'admin']}>
+                  <DispatchOrderDetailPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/admin/*"
+              element={
+                <RequireRole roles={['admin']}>
                   <AdminRoutes />
-                </Suspense>
-              </RequireRole>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+                </RequireRole>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
         <ToastHost />
       </BrowserRouter>
     </QueryClientProvider>

@@ -1,4 +1,3 @@
-import { BrowserMultiFormatReader } from '@zxing/browser';
 import { useEffect, useRef, useState } from 'react';
 import { CameraOff, ScanBarcode } from 'lucide-react';
 import { hapticSuccess, hapticTap } from '../../lib/haptics.ts';
@@ -70,6 +69,9 @@ export function BarcodeScannerSheet({
           };
           void tick();
         } else {
+          // Loaded on demand: large, and only needed without native BarcodeDetector.
+          const { BrowserMultiFormatReader } = await import('@zxing/browser');
+          if (!active) return;
           const reader = new BrowserMultiFormatReader();
           const controls = await reader.decodeFromVideoElement(video, (result) => {
             if (result && active) {
@@ -80,7 +82,8 @@ export function BarcodeScannerSheet({
               onDetected(result.getText());
             }
           });
-          stopReader = () => controls.stop();
+          if (!active) controls.stop();
+          else stopReader = () => controls.stop();
         }
       } catch {
         setCameraError('Camera access was not allowed. Type the barcode number below instead.');

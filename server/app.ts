@@ -1,3 +1,4 @@
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { existsSync } from 'node:fs';
@@ -16,6 +17,7 @@ export function createApp(options?: { viteMiddleware?: RequestHandler }) {
   const appOrigin = process.env.APP_ORIGIN || 'http://localhost:3000';
 
   app.set('trust proxy', 1);
+  app.use(compression());
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
@@ -61,6 +63,9 @@ export function createApp(options?: { viteMiddleware?: RequestHandler }) {
   } else {
     const distDir = join(process.cwd(), 'dist');
     if (existsSync(distDir)) {
+      // Hashed build files never change, so cache them for a year.
+      app.use('/assets', express.static(join(distDir, 'assets'), { immutable: true, maxAge: '1y' }));
+      // Everything else (index.html, sw.js, manifest) revalidates so updates arrive.
       app.use(express.static(distDir));
       app.get('*', (req, res, next) => {
         if (req.path.startsWith('/api/')) return next();
