@@ -105,7 +105,7 @@ export function SyncBadge({ onSynced }: { onSynced?: () => void }) {
       className="tap-press inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--gf-brand-border)] bg-[var(--gf-brand-soft)] px-3 text-xs font-extrabold text-[var(--gf-brand-dark)]"
     >
       {syncing ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-      <span>All sent</span>
+      <span className="whitespace-nowrap max-[399px]:sr-only">All sent</span>
     </button>
   );
 }

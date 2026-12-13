@@ -120,7 +120,7 @@ export function AppShell({
             <Link
               to="/about"
               aria-label="Phone and alert settings"
-              className="tap-press hidden min-h-10 min-w-10 items-center justify-center rounded-full border border-[var(--gf-border)] bg-white/70 text-[var(--gf-ink-muted)] hover:text-[var(--gf-ink)] sm:inline-flex"
+              className="tap-press inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-full border border-[var(--gf-border)] bg-white/70 text-[var(--gf-ink-muted)] hover:text-[var(--gf-ink)]"
             >
               <Info className="h-4 w-4" />
             </Link>
