@@ -9,7 +9,7 @@
     "postinstall": "prisma generate --schema server/prisma/schema.prisma",
     "dev:client": "vite",
     "dev:server": "tsx watch server/index.ts",
-    "build": "prisma generate --schema server/prisma/schema.prisma && tsc -b && vite build",
+    "build": "prisma generate --schema server/prisma/schema.prisma && tsc -b && vite build && esbuild server/vercel.ts --bundle --platform=node --format=esm --packages=external --outfile=api/index.mjs",
     "lint": "tsc -b",
     "preview": "vite preview",
     "db:push": "prisma db push --schema server/prisma/schema.prisma",
