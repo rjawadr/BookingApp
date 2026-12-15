@@ -19,6 +19,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@neon/config": "^1.14.22",
+    "@neon/env": "^2.1.25",
     "@prisma/client": "^6.4.1",
     "@tanstack/react-query": "^5.66.0",
     "@zxing/browser": "^0.2.1",

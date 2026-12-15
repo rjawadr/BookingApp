@@ -7,3 +7,4 @@ dev.db-journal
 *.local
 playwright-report
 test-results
+.neon
