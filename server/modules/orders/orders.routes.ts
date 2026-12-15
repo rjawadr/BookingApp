@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { auditChanges, summarizeAudit } from '../../../shared/audit.ts';
+import { cashAtDelivery } from '../../../shared/collections.ts';
 import {
   ALLOWED_STATUS_TRANSITIONS,
   assignDispatcherSchema,
@@ -602,7 +603,7 @@ ordersRouter.patch('/:id/status', requireAuth, async (req, res) => {
         version: { increment: 1 },
         ...(nextStatus === 'cancelled' ? { cancelReason: trimmedNote } : {}),
         ...(nextStatus === 'failed_delivery' ? { failedReason: trimmedNote } : {}),
-        ...(nextStatus === 'delivered' ? { codAmount: null, deliveryPhoto } : {}),
+        ...(nextStatus === 'delivered' ? { collectedAmount: cashAtDelivery(existing), codAmount: null, deliveryPhoto } : {}),
       },
     });
     await tx.statusEvent.create({

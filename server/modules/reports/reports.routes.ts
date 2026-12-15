@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { cashAtDelivery, collectedCash, type DispatcherCollectionsDTO } from '../../../shared/collections.ts';
 import { roundMoney } from '../../../shared/contracts.ts';
 import { requireAuth, requireRole } from '../../lib/auth.ts';
 import { prisma } from '../../lib/prisma.ts';
@@ -73,6 +74,50 @@ reportsRouter.get('/booker', requireAuth, requireRole('booker', 'admin'), async 
     statusCounts,
     dailyTrend,
   });
+});
+
+// Cash for the signed-in dispatcher only. No item prices are loaded.
+reportsRouter.get('/dispatcher', requireAuth, requireRole('dispatcher'), async (req, res) => {
+  const orders = await prisma.order.findMany({
+    where: { dispatcherId: req.user!.id, status: { in: ['dispatched', 'delivered'] } },
+    select: {
+      id: true,
+      orderNo: true,
+      status: true,
+      customerName: true,
+      deliveryAddress: true,
+      paymentMethod: true,
+      codAmount: true,
+      collectedAmount: true,
+      grandTotal: true,
+      updatedAt: true,
+      statusEvents: { where: { status: 'delivered' }, select: { at: true }, orderBy: { at: 'desc' }, take: 1 },
+    },
+  });
+
+  const report: DispatcherCollectionsDTO = { collections: [], outstanding: { orders: 0, amount: 0 } };
+  for (const order of orders) {
+    if (order.status === 'dispatched') {
+      const due = cashAtDelivery(order);
+      if (due > 0) {
+        report.outstanding.orders += 1;
+        report.outstanding.amount = roundMoney(report.outstanding.amount + due);
+      }
+      continue;
+    }
+    const amount = collectedCash(order);
+    if (amount <= 0) continue;
+    report.collections.push({
+      orderId: order.id,
+      orderNo: order.orderNo,
+      customerName: order.customerName,
+      deliveryAddress: order.deliveryAddress,
+      amount,
+      collectedAt: (order.statusEvents[0]?.at ?? order.updatedAt).toISOString(),
+    });
+  }
+  report.collections.sort((a, b) => b.collectedAt.localeCompare(a.collectedAt));
+  res.json(report);
 });
 
 reportsRouter.get('/admin', requireAuth, requireRole('admin'), async (req, res) => {

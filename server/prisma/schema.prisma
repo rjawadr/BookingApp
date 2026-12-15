@@ -61,6 +61,7 @@ model Order {
   contactPhone    String?       @map("contact_phone")
   deliveryNotes   String?       @map("delivery_notes")
   codAmount       Float?        @map("cod_amount")
+  collectedAmount Float?        @map("collected_amount")
   cancelReason    String?       @map("cancel_reason")
   failedReason    String?       @map("failed_reason")
   deliveryPhoto   String?       @map("delivery_photo")
