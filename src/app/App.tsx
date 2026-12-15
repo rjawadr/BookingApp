@@ -18,6 +18,7 @@ const OrderReviewPage = lazy(() => import('../features/booking/OrderReviewPage.t
 const OrderSubmittedPage = lazy(() => import('../features/booking/OrderSubmittedPage.tsx').then((m) => ({ default: m.OrderSubmittedPage })));
 const SelectItemsPage = lazy(() => import('../features/booking/SelectItemsPage.tsx').then((m) => ({ default: m.SelectItemsPage })));
 const DispatchOrderDetailPage = lazy(() => import('../features/dispatch/DispatchOrderDetailPage.tsx').then((m) => ({ default: m.DispatchOrderDetailPage })));
+const CollectionsPage = lazy(() => import('../features/dispatch/CollectionsPage.tsx').then((m) => ({ default: m.CollectionsPage })));
 const DispatchPage = lazy(() => import('../features/dispatch/DispatchPage.tsx').then((m) => ({ default: m.DispatchPage })));
 const OrderDetailPage = lazy(() => import('../features/orders/OrderDetailPage.tsx').then((m) => ({ default: m.OrderDetailPage })));
 const OrdersPage = lazy(() => import('../features/orders/OrdersPage.tsx').then((m) => ({ default: m.OrdersPage })));
@@ -166,6 +167,14 @@ export function App() {
               element={
                 <RequireRole roles={['dispatcher', 'admin']}>
                   <DispatchPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/dispatch/cash"
+              element={
+                <RequireRole roles={['dispatcher']}>
+                  <CollectionsPage />
                 </RequireRole>
               }
             />
