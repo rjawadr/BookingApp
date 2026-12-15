@@ -2,9 +2,9 @@ generator client {
   provider = "prisma-client-js"
 }
 
-// ponytail: SQLite for zero-config local dev; change provider to "postgresql" for Supabase/Postgres prod (all column types are portable).
+// ponytail: PostgreSQL for production (Neon/Supabase); change back to "sqlite" for zero-config local dev.
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
