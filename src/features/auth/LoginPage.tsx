@@ -129,6 +129,7 @@ export function LoginPage() {
             disabled={loading}
             className="tap-press min-h-12 w-full rounded-2xl bg-[var(--gf-brand)] px-4 text-sm font-extrabold text-white shadow-sm hover:bg-[var(--gf-brand-dark)] disabled:opacity-60"
           >
+
             {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>

@@ -113,9 +113,8 @@ export function CartPage() {
                 return (
                   <div
                     key={line.itemId}
-                    className={`card-surface space-y-3 rounded-2xl p-4 ${
-                      !validRate || inactive ? '!border-red-400' : ''
-                    }`}
+                    className={`card-surface space-y-3 rounded-2xl p-4 ${!validRate || inactive ? '!border-red-400' : ''
+                      }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -220,11 +219,10 @@ export function CartPage() {
                             inputMode="decimal"
                             value={line.rate}
                             onChange={(e) => setRate(line.itemId, Number(e.target.value) || 0)}
-                            className={`h-11 w-full rounded-xl border text-center text-sm font-extrabold tabular-nums ${
-                              validRate
-                                ? 'border-[var(--gf-border)] bg-[var(--gf-canvas)]'
-                                : 'border-red-500 bg-red-50 text-red-900'
-                            }`}
+                            className={`h-11 w-full rounded-xl border text-center text-sm font-extrabold tabular-nums ${validRate
+                              ? 'border-[var(--gf-border)] bg-[var(--gf-canvas)]'
+                              : 'border-red-500 bg-red-50 text-red-900'
+                              }`}
                           />
                           <button
                             type="button"
@@ -302,11 +300,10 @@ export function CartPage() {
                         hapticTap();
                         setPaymentMethod(val);
                       }}
-                      className={`tap-press min-h-11 rounded-xl border px-3 text-xs font-extrabold ${
-                        paymentMethod === val
-                          ? 'border-[var(--gf-brand)] bg-[var(--gf-brand-soft)] text-[var(--gf-brand-dark)]'
-                          : 'border-[var(--gf-border)] bg-[var(--gf-canvas)] text-[var(--gf-ink-muted)]'
-                      }`}
+                      className={`tap-press min-h-11 rounded-xl border px-3 text-xs font-extrabold ${paymentMethod === val
+                        ? 'border-[var(--gf-brand)] bg-[var(--gf-brand-soft)] text-[var(--gf-brand-dark)]'
+                        : 'border-[var(--gf-border)] bg-[var(--gf-canvas)] text-[var(--gf-ink-muted)]'
+                        }`}
                     >
                       {label}
                     </button>
@@ -324,7 +321,7 @@ export function CartPage() {
                   maxLength={500}
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
-                  placeholder="e.g. Bismillah General Store — Model Town"
+                  placeholder="e.g. Bismillah Medical Store — Model Town"
                   className="w-full rounded-xl border border-[var(--gf-border)] bg-[var(--gf-canvas)] p-3 text-sm text-[var(--gf-ink)]"
                 />
               </div>
