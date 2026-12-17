@@ -93,7 +93,7 @@ export async function enablePush(): Promise<'granted' | 'denied' | 'unsupported'
   return 'granted';
 }
 
-export async function disablePush(): Promise<void> {
+export async function disablePush(accessToken?: string): Promise<void> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   try {
     const reg = await Promise.race([
@@ -105,10 +105,22 @@ export async function disablePush(): Promise<void> {
       const endpoint = sub.endpoint;
       await sub.unsubscribe().catch(() => undefined);
       if (navigator.onLine) {
-        await apiFetch('/push/subscribe', {
-          method: 'DELETE',
-          body: JSON.stringify({ endpoint }),
-        }).catch(() => undefined);
+        if (accessToken) {
+          await fetch('/api/push/subscribe', {
+            method: 'DELETE',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({ endpoint }),
+          }).catch(() => undefined);
+        } else {
+          await apiFetch('/push/subscribe', {
+            method: 'DELETE',
+            body: JSON.stringify({ endpoint }),
+          }).catch(() => undefined);
+        }
       }
     }
   } catch {

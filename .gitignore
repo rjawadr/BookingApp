@@ -8,3 +8,6 @@ dev.db-journal
 playwright-report
 test-results
 .neon
+
+.vercel
+.env*

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Download, RefreshCw, Search, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -67,6 +67,7 @@ export function AdminOrdersPage() {
 
   const { data: usersData } = useQuery<{ users: UserDTO[] }>({
     queryKey: ['admin-users'],
+    staleTime: 5 * 60_000,
     queryFn: () => apiFetch<{ users: UserDTO[] }>('/users'),
   });
 
@@ -75,6 +76,7 @@ export function AdminOrdersPage() {
 
   const { data, isFetching, refetch } = useQuery({
     queryKey: ['admin-orders', statusFilter, bookerFilter, dispatcherFilter, debouncedSearch, range],
+    placeholderData: keepPreviousData,
     queryFn: () => {
       const params = new URLSearchParams();
       if (statusFilter) params.set('status', statusFilter);

@@ -75,17 +75,15 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
-    try {
-      await disablePush();
-      if (navigator.onLine) {
-        await apiFetch('/auth/logout', { method: 'POST' });
-      }
-    } catch {
-      // still clear local device stores
-    } finally {
-      await clearDeviceStores();
-      useCartStore.getState().resetMemory();
-      set({ user: null, initialized: true, offlineExpired: false });
+    const session = await readSessionFromIdb().catch(() => null);
+    await clearDeviceStores();
+    useCartStore.getState().resetMemory();
+    set({ user: null, initialized: true, offlineExpired: false });
+
+    // Revoke server session & push subscription in the background so logout feels instant.
+    void disablePush(session?.accessToken);
+    if (navigator.onLine) {
+      void fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => undefined);
     }
   },
 }));

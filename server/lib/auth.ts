@@ -24,6 +24,10 @@ const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_DAYS = 30;
 export const REFRESH_COOKIE_NAME = 'gf_refresh';
 
+// ponytail: in-memory 60s auth user cache to avoid a DB round-trip per API request; swap for Redis if running multiple API instances.
+const AUTH_CACHE_TTL_MS = 60_000;
+const authUserCache = new Map<string, { user: AuthUser & { active: boolean }; expiresAt: number }>();
+
 function accessSecret() {
   return process.env.JWT_ACCESS_SECRET || 'greenfood-dev-access-secret-do-not-use-in-prod-32chars';
 }
@@ -105,10 +109,27 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   try {
     const payload = jwt.verify(token, accessSecret()) as jwt.JwtPayload;
     const userId = String(payload.sub || '');
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, username: true, name: true, role: true, active: true },
-    });
+    const now = Date.now();
+    const cached = authUserCache.get(userId);
+    let user: (AuthUser & { active: boolean }) | null = null;
+    if (cached && cached.expiresAt > now) {
+      user = cached.user;
+    } else {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, username: true, name: true, role: true, active: true },
+      });
+      if (dbUser) {
+        user = {
+          id: dbUser.id,
+          username: dbUser.username,
+          name: dbUser.name,
+          role: dbUser.role as Role,
+          active: dbUser.active,
+        };
+        authUserCache.set(userId, { user, expiresAt: now + AUTH_CACHE_TTL_MS });
+      }
+    }
     if (!user || !user.active) {
       res.status(401).json({ error: 'Session no longer valid' });
       return;
@@ -117,7 +138,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       id: user.id,
       username: user.username,
       name: user.name,
-      role: user.role as Role,
+      role: user.role,
     };
     next();
   } catch {

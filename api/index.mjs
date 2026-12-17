@@ -220,6 +220,8 @@ import jwt from "jsonwebtoken";
 var ACCESS_TTL_SECONDS = 15 * 60;
 var REFRESH_TTL_DAYS = 30;
 var REFRESH_COOKIE_NAME = "gf_refresh";
+var AUTH_CACHE_TTL_MS = 6e4;
+var authUserCache = /* @__PURE__ */ new Map();
 function accessSecret() {
   return process.env.JWT_ACCESS_SECRET || "greenfood-dev-access-secret-do-not-use-in-prod-32chars";
 }
@@ -291,10 +293,27 @@ async function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, accessSecret());
     const userId = String(payload.sub || "");
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, username: true, name: true, role: true, active: true }
-    });
+    const now = Date.now();
+    const cached = authUserCache.get(userId);
+    let user = null;
+    if (cached && cached.expiresAt > now) {
+      user = cached.user;
+    } else {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, username: true, name: true, role: true, active: true }
+      });
+      if (dbUser) {
+        user = {
+          id: dbUser.id,
+          username: dbUser.username,
+          name: dbUser.name,
+          role: dbUser.role,
+          active: dbUser.active
+        };
+        authUserCache.set(userId, { user, expiresAt: now + AUTH_CACHE_TTL_MS });
+      }
+    }
     if (!user || !user.active) {
       res.status(401).json({ error: "Session no longer valid" });
       return;

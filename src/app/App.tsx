@@ -28,6 +28,7 @@ const AdminRoutes = lazy(() => import('../features/admin/AdminRoutes.tsx'));
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      staleTime: 30_000,
       retry: 1,
       refetchOnWindowFocus: false,
     },

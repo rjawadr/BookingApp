@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Download, RefreshCw, WifiOff } from 'lucide-react';
 import { formatPKR, orderStatusLabel } from '../../../shared/contracts.ts';
@@ -43,7 +43,8 @@ interface AdminReport {
     assignedCount: number;
     deliveredCount: number;
     failedCount: number;
-    inTransitCount: number;
+    activeCount?: number;
+    inTransitCount?: number;
   }>;
 }
 
@@ -63,8 +64,9 @@ export function AdminReportsPage() {
   const [usingCache, setUsingCache] = useState(false);
   const pushToast = useToastStore((s) => s.push);
 
-  const { data, isFetching, refetch } = useQuery<AdminReport>({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery<AdminReport>({
     queryKey: ['admin-reports', from, to],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const cached = await db.meta.get(ADMIN_REPORT_META_KEY);
       if (!navigator.onLine && cached?.value) {
@@ -118,7 +120,7 @@ export function AdminReportsPage() {
           row.assignedCount,
           row.deliveredCount,
           row.failedCount,
-          row.inTransitCount,
+          row.activeCount ?? row.inTransitCount ?? 0,
         ]),
       );
     }
@@ -192,6 +194,18 @@ export function AdminReportsPage() {
             <WifiOff className="h-4 w-4 shrink-0" />
             Showing a saved copy of this report ({data?.range.from} to {data?.range.to}). Connect to the internet to get
             the latest numbers.
+          </div>
+        )}
+
+        {isLoading && !data && (
+          <div className="card-surface rounded-2xl p-6 text-center text-xs font-bold text-[var(--gf-ink-muted)]">
+            Loading report…
+          </div>
+        )}
+
+        {isError && !data && (
+          <div className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900">
+            Could not load report: {error instanceof Error ? error.message : 'Unknown error'}
           </div>
         )}
 
@@ -399,7 +413,7 @@ export function AdminReportsPage() {
                             </p>
                           </div>
                           <span className="font-extrabold text-[var(--gf-brand-dark)] tabular-nums">
-                            {row.inTransitCount} active
+                            {row.activeCount ?? row.inTransitCount ?? 0} active
                           </span>
                         </div>
                       ))}
@@ -430,7 +444,7 @@ export function AdminReportsPage() {
                             <td className="px-4 py-3 text-end font-bold text-red-700 tabular-nums">
                               {row.failedCount}
                             </td>
-                            <td className="px-4 py-3 text-end tabular-nums">{row.inTransitCount}</td>
+                            <td className="px-4 py-3 text-end tabular-nums">{row.activeCount ?? row.inTransitCount ?? 0}</td>
                           </tr>
                         ))}
                       </tbody>

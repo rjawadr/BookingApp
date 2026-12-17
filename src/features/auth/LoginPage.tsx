@@ -59,9 +59,6 @@ export function LoginPage() {
         <form onSubmit={handleSubmit} className="card-surface space-y-4 rounded-[28px] p-6">
           <div>
             <h2 className="type-heading text-lg font-extrabold text-[var(--gf-ink)]">Sign in</h2>
-            <p className="mt-0.5 text-xs text-[var(--gf-ink-muted)]">
-              You need internet only for the first sign-in. After that, the app works without internet for 14 days.
-            </p>
           </div>
 
           {offlineExpired && (
